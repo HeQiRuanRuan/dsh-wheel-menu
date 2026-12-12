@@ -16,8 +16,8 @@
         "zh": "轮盘菜单"
       },
       "description": {
-        "en": "Two-ring radial menu for the DSH Web GUI with 24 configurable cells: DSH commands filled for confirmation, plugin pages, DSH or custom shortcuts, previous/next conversation, and custom commands.",
-        "zh": "DSH Web 界面的双圈轮盘菜单，24 个可配置格子：填入待确认的 DSH 命令、插件页面、DSH 或自定义快捷键、上一个/下一个对话，以及自定义命令。"
+        "en": "Two-ring radial menu for the DSH Web GUI with 24 configurable cells: DSH commands filled for confirmation, plugin pages registered in the left sidebar, DSH or custom shortcuts, previous/next conversation, and custom commands.",
+        "zh": "DSH Web 界面的双圈轮盘菜单，24 个可配置格子：填入待确认的 DSH 命令、左侧栏注册的插件页面、DSH 或自定义快捷键、上一个/下一个对话，以及自定义命令。"
       },
       "icon": "icon.svg",
       "author": "HeQiRuanRuan",
@@ -36,12 +36,12 @@
       },
       "versions": [
         {
-          "version": "1.1.2",
-          "publishTimestamp": 1797097135,
+          "version": "1.1.3",
+          "publishTimestamp": 1797099083,
           "source": {
             "type": "git",
             "url": "https://github.com/HeQiRuanRuan/dsh-wheel-menu",
-            "commit": "b1701c7a351efa575e851d62044d3fdf7aac000e"
+            "commit": "470662589940cc16c37feb1b51b59e04055a9969"
           }
         }
       ]
