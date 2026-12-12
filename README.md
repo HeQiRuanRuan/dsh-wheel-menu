@@ -3,7 +3,7 @@
 **中文** · [English](README.en.md)
 
 `dsh-wheel-menu` 为 DeepSeek Harness 的 Web 界面加入一个双圈轮盘菜单：按住鼠标
-右键，从按下点拖动，移到某一格上松开，即可执行该格配置的动作。
+右键并拖动鼠标，激活轮盘，移到某一格上松开，即可执行该格配置的动作。
 
 ![24 格的轮盘菜单](assets/wheel-menu.png)
 

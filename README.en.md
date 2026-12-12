@@ -3,8 +3,8 @@
 [中文](README.md) · **English**
 
 `dsh-wheel-menu` adds a two-ring radial menu to the DeepSeek Harness Web GUI.
-Hold the right mouse button, drag away from the press point, and release over a
-cell: that cell's action runs.
+Hold the right mouse button and drag the mouse to activate the wheel; release
+over a cell to run that cell's action.
 
 ![The 24-cell radial menu](assets/wheel-menu.png)
 
