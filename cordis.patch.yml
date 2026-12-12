@@ -1,0 +1,4 @@
+- insert:
+    - id: wheel-menu
+      name: 'dsh-wheel-menu'
+      config: {}

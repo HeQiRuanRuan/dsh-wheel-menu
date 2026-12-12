@@ -1,0 +1,3670 @@
+window.__ModuleLoader__.load({
+  id: 'dsh-wheel-menu',
+  factory(require) {
+    'use strict'
+
+    const React = require('react')
+    const h = React.createElement
+    const { useEffect, useRef, useState, useSyncExternalStore } = React
+    let createPortal = null
+    try {
+      const reactDom = require('react-dom')
+      if (reactDom && typeof reactDom.createPortal === 'function') createPortal = reactDom.createPortal
+    } catch {
+      createPortal = null
+    }
+
+    const NS = 'wheelMenu'
+    const API = '/dsh-wheel-menu/state'
+    const STORAGE_KEY = 'dsh.wheel-menu.config.v1'
+    const OPEN_CLASS = 'dsh-wheel-menu-open'
+    const VERSION = '1.1.2'
+    const CELL_COUNT = 24
+    const INNER_COUNT = 8
+    const OUTER_COUNT = 16
+    const CELL_TYPES = [
+      'empty',
+      'command',
+      'panel',
+      'shortcut',
+      'dshShortcut',
+      'custom',
+      'previousConversation',
+      'nextConversation',
+    ]
+    const NAV_BACK = 'previousConversation'
+    const NAV_FORWARD = 'nextConversation'
+    const DEFAULT_TRIGGER = { enabled: true, dragThreshold: 8, deadZone: 58, size: 440 }
+    const HISTORY_LIMIT = 10
+    const HISTORY_KEY = 'dsh.wheel-menu.conversation-history.v1'
+    const DRAG_START_DISTANCE = 6
+
+    /* ------------------------------------------------------------------ */
+    /* Copy                                                               */
+    /* ------------------------------------------------------------------ */
+
+    const EN = {
+      'settings.nav': 'Wheel menu',
+      'settings.title': 'Wheel menu',
+      'settings.loading': 'Loading the saved layout…',
+      'settings.autoSave': 'Changes save automatically',
+      'settings.saved': 'Saved',
+      'settings.saving': 'Saving…',
+      'settings.localSave': 'Saved in this browser — Host storage is unavailable',
+      'settings.localSource': 'Layout loaded from this browser',
+      'settings.cell': 'Cell {n}',
+      'settings.emptyType': 'Empty',
+      'settings.commandType': 'DSH command',
+      'settings.panelType': 'Plugin page',
+      'settings.arguments': 'Arguments (optional)',
+      'settings.argumentsHint': 'Appended after the command, for example: summarise the current plan',
+      'settings.commandList': 'Available commands',
+      'settings.commandSearch': 'Search commands',
+      'settings.commandNeedSession':
+        'Open a conversation first. The wheel reads the slash commands available to that conversation’s agent.',
+      'settings.commandLoading': 'Loading the command catalog…',
+      'settings.commandEmpty': 'No command is available in the current conversation.',
+      'settings.commandError': 'The command catalog could not be loaded: {error}',
+      'settings.commandUnavailable': 'Not offered by the current conversation',
+      'settings.panelList': 'Open plugin pages',
+      'settings.panelEmpty': 'No plugin page is detected yet. Open the plugin in DSH first; this list updates by itself.',
+      'settings.panelLoading': 'Reading the open plugin pages…',
+      'settings.panelError': 'Open plugin pages could not be read: {error}',
+      'settings.panelManual': 'Panel ID',
+      'settings.panelManualHint': 'If a page is missing from the list, type its main panel ID (for example, image-workbench).',
+      'settings.triggerEnabled': 'Enable',
+      'settings.triggerEnabledHint': 'A plain right-click without dragging is left to DSH’s own context menu.',
+      'settings.dragDistance': 'Drag distance',
+      'settings.dragDistanceHint': 'How far the pointer must move before the wheel opens (3–40 px).',
+      'settings.deadZone': 'Centre dead zone',
+      'settings.deadZoneHint': 'The neutral circle in the middle; releasing here runs nothing (36–110 px).',
+      'settings.wheelSize': 'Wheel size',
+      'settings.wheelSizeHint': 'Preferred diameter; the wheel shrinks to fit a small window (280–560 px).',
+      'settings.resetTrigger': 'Reset trigger settings',
+      'settings.emptyHelp': 'An empty cell closes the wheel without running anything.',
+      'settings.doubleClickHint': 'Single-click to select a cell; double-click to configure it.',
+      'settings.triggerSettings': 'Trigger settings',
+      'settings.clearAll': 'Clear all cells',
+      'settings.clearAllConfirm': 'Click again to clear',
+      'settings.dialogTitle': 'Configure cell {n}',
+      'settings.dialogSubtitleInner': 'Inner ring · {n}/8',
+      'settings.dialogSubtitleOuter': 'Outer ring · {n}/16',
+      'settings.chooseType': 'Choose what this cell does',
+      'settings.customName': 'Custom name',
+      'settings.cellNamePlaceholder': 'Name (leave empty for default)',
+      'settings.typeShortcut': 'Custom shortcut',
+      'settings.typeDshShortcut': 'DSH shortcut',
+      'settings.typeCustom': 'Custom command',
+      'settings.typeShortcutGroup': 'Shortcut',
+      'settings.typeConversationGroup': 'Choose conversation',
+      'settings.shortcutModeLabel': 'Shortcut type',
+      'settings.conversationModeLabel': 'Direction',
+      'settings.typePreviousConversation': 'Previous conversation',
+      'settings.typeNextConversation': 'Next conversation',
+      'settings.historyNote':
+        'The wheel records up to 10 conversations you open in this browser. A previous-conversation cell steps back through those records like a browser Back button; a next-conversation cell steps forward again after you went back. Switching a conversation from the wheel does not add a new record.',
+      'settings.historyBackSteps': 'You can go back {n} more step(s) through the recorded conversations.',
+      'settings.historyForwardSteps': 'You can go forward {n} more step(s) through the recorded conversations.',
+      'settings.historyNoPrevious': 'No earlier conversation is recorded yet.',
+      'settings.historyNoNext': 'This is already the latest recorded conversation.',
+      'settings.dragSwapHint': 'Drag a configured cell onto another cell to swap their positions.',
+      'settings.dragChipHint': 'drop on a cell',
+      'settings.save': 'Save',
+      'settings.cancel': 'Cancel',
+      'settings.close': 'Close',
+      'settings.help': 'Help',
+      'settings.shortcutRecord': 'Record shortcut',
+      'settings.shortcutRerecord': 'Record again',
+      'settings.shortcutStop': 'Stop recording',
+      'settings.shortcutRecording': 'Press a shortcut… (Esc to cancel)',
+      'settings.shortcutRecordIdle': 'Click to record a shortcut',
+      'settings.shortcutClear': 'Clear shortcut',
+      'settings.shortcutNote': 'When this cell is chosen, the key combination is sent to DSH. Use at least one modifier or a function key.',
+      'settings.shortcutInvalid': 'Use at least Ctrl, Alt, Shift, or Meta, or a function key.',
+      'settings.shortcutDanger': 'Shortcuts are sent immediately and can trigger DSH actions. Configure them deliberately.',
+      'settings.shortcutList': 'DSH shortcuts',
+      'settings.shortcutSearch': 'Search a function or shortcut',
+      'settings.shortcutEmpty': 'No DSH shortcut is available in this window.',
+      'settings.shortcutUnavailable': 'That DSH shortcut is not available right now.',
+      'settings.shortcutNone': 'Not bound',
+      'settings.shortcutIntro': 'Choose any shortcut DSH has registered. The cell runs that function directly and always follows the current DSH binding.',
+      'settings.shortcutCustomNote': 'Records a key combination and sends it when the cell is chosen (Web GUI). To run an existing DSH function directly, choose DSH shortcut above.',
+      'settings.customLabel': 'Custom command or text',
+      'settings.customPlaceholder': 'Type the command or text to fill into the composer…',
+      'settings.customNote': 'Commands and custom text are only placed in the input box. Nothing runs until you press Enter.',
+      'settings.commandsAllFill': 'All commands are filled into the input box for confirmation.',
+      'settings.triggerDialogTitle': 'Wheel trigger',
+      'settings.triggerDialogSubtitle': 'Changes save automatically.',
+      'settings.configSubtitle': 'Hold the right mouse button and drag to open the wheel. Every command is only filled into the composer for you to confirm; plugin pages open immediately.',
+      'wheel.idleTitle': 'Drag to choose',
+      'wheel.idleHint': 'Release to close',
+      'wheel.emptyTitle': 'Empty cell',
+      'wheel.emptyHint': 'Release to close',
+      'wheel.commandKind': 'Command',
+      'wheel.panelKind': 'Plugin page',
+      'wheel.shortcutKind': 'Shortcut',
+      'wheel.customKind': 'Custom command',
+      'wheel.conversationKind': 'Conversation',
+      'wheel.previousHint': 'Release to go back one conversation',
+      'wheel.nextHint': 'Release to go forward one conversation',
+      'wheel.previousShort': 'Prev',
+      'wheel.nextShort': 'Next',
+      'wheel.fill': 'Release to fill · nothing runs',
+      'wheel.trigger': 'Release to trigger',
+      'wheel.open': 'Release to open',
+      'toast.commandFilled': 'Filled /{name} — press Enter to run it (nothing ran automatically)',
+      'toast.customFilled': 'Filled the custom command — press Enter to send it (nothing ran automatically)',
+      'toast.fillFailed': 'Could not fill {name} into the composer: {error}',
+      'toast.shortcutSent': 'Sent {keys} to DSH',
+      'toast.shortcutFailed': 'Could not send the shortcut: {error}',
+      'toast.shortcutDesktopUnavailable': 'Custom shortcuts work only in the Web GUI. Choose a DSH shortcut for the Desktop app.',
+      'toast.shortcutRan': 'Ran “{name}”',
+      'toast.shortcutUnavailable': 'That DSH shortcut is no longer available.',
+      'toast.composerUnavailable': 'The composer is unavailable. Open a conversation first.',
+      'toast.commandNeedsConversation':
+        'Open the conversation before using a command — commands are filled into the visible composer.',
+      'toast.panelUnavailable': 'This plugin page is no longer available. Open the plugin in DSH first.',
+      'toast.composerBusy': 'The composer is busy, so /{name} was not filled. Try again after the current submission settles.',
+      'toast.composerNotEmpty': 'The composer already has a message, so /{name} was not filled. Clear it and try again.',
+      'toast.noSession': 'Open a conversation before using a command.',
+      'toast.panelOpened': 'Opened {name}',
+      'toast.panelFailed': 'Could not open {name}: {error}',
+      'toast.remoteUnavailable': 'The command catalog service is not available in this window.',
+      'toast.historyBack': 'Went back to the previous conversation',
+      'toast.historyForward': 'Went forward to the next conversation',
+      'toast.historyBackEdge': 'There is no earlier conversation in the history.',
+      'toast.historyForwardEdge': 'This is already the latest conversation in the history.',
+      'toast.historyUnavailable': 'Conversation navigation is not available in this window.',
+      'toast.historyFailed': 'Could not switch conversation: {error}',
+    }
+
+    const ZH = {
+      'settings.nav': '轮盘菜单',
+      'settings.title': '轮盘菜单',
+      'settings.loading': '正在载入已保存的布局…',
+      'settings.autoSave': '更改会自动保存',
+      'settings.saved': '已保存',
+      'settings.saving': '保存中…',
+      'settings.localSave': '已保存到浏览器（宿主持久化不可用）',
+      'settings.localSource': '布局来自浏览器本地存储',
+      'settings.cell': '第 {n} 格',
+      'settings.emptyType': '空白',
+      'settings.commandType': 'DSH 命令',
+      'settings.panelType': '插件页面',
+      'settings.arguments': '参数（可选）',
+      'settings.argumentsHint': '会接在命令后面，例如：总结一下当前进度',
+      'settings.commandList': '可用命令',
+      'settings.commandSearch': '搜索命令',
+      'settings.commandNeedSession': '请先打开一个对话。轮盘会读取该对话 Agent 当前可用的斜杠命令。',
+      'settings.commandLoading': '正在载入命令列表…',
+      'settings.commandEmpty': '当前对话没有可用命令。',
+      'settings.commandError': '命令列表加载失败：{error}',
+      'settings.commandUnavailable': '当前对话未提供此命令',
+      'settings.panelList': '已打开的插件页面',
+      'settings.panelEmpty': '还没有检测到插件页面。请先在 DSH 中打开该插件；这个列表会自动更新。',
+      'settings.panelLoading': '正在读取已打开的插件页面…',
+      'settings.panelError': '插件页面读取失败：{error}',
+      'settings.panelManual': '面板 ID',
+      'settings.panelManualHint': '如果列表里没有目标页面，可以直接填写主面板 ID（例如 image-workbench）。',
+      'settings.triggerEnabled': '启用',
+      'settings.triggerEnabledHint': '不拖动的单击右键仍交给 DSH 自己的右键菜单处理。',
+      'settings.dragDistance': '拖动距离',
+      'settings.dragDistanceHint': '按住右键移动多少像素后展开轮盘（3–40 px）。',
+      'settings.deadZone': '中心空白区',
+      'settings.deadZoneHint': '中间不选中任何格子的圆形区域；在此松开不执行操作（36–110 px）。',
+      'settings.wheelSize': '轮盘大小',
+      'settings.wheelSizeHint': '期望的直径；窗口较小时会自动缩小（280–560 px）。',
+      'settings.resetTrigger': '恢复默认触发设置',
+      'settings.emptyHelp': '空白格只用于留白；在它上面松开不会执行任何功能。',
+      'settings.doubleClickHint': '单击选中格子，双击打开配置。',
+      'settings.triggerSettings': '触发设置',
+      'settings.clearAll': '清空全部',
+      'settings.clearAllConfirm': '再点一次确认',
+      'settings.dialogTitle': '配置第 {n} 格',
+      'settings.dialogSubtitleInner': '内圈 · {n}/8',
+      'settings.dialogSubtitleOuter': '外圈 · {n}/16',
+      'settings.chooseType': '选择这个格子要做什么',
+      'settings.customName': '自定义名称',
+      'settings.cellNamePlaceholder': '名称（留空显示默认内容）',
+      'settings.typeShortcut': '自定义快捷键',
+      'settings.typeDshShortcut': 'DSH 快捷键',
+      'settings.typeCustom': '自定义命令',
+      'settings.typeShortcutGroup': '快捷键',
+      'settings.typeConversationGroup': '选择对话',
+      'settings.shortcutModeLabel': '快捷键类型',
+      'settings.conversationModeLabel': '对话方向',
+      'settings.typePreviousConversation': '回到上一个对话',
+      'settings.typeNextConversation': '回到下一个对话',
+      'settings.historyNote':
+        '轮盘会在当前浏览器中记录最近打开的 10 个对话。选中「回到上一个对话」会像浏览器的后退一样沿记录回退；回退之后，「回到下一个对话」可以再返回之后访问的对话。通过轮盘切回的对话不会再被记录一次。',
+      'settings.historyBackSteps': '当前还可回退 {n} 步。',
+      'settings.historyForwardSteps': '当前还可前进 {n} 步。',
+      'settings.historyNoPrevious': '还没有更早的对话记录。',
+      'settings.historyNoNext': '当前已经是最新的对话记录。',
+      'settings.dragSwapHint': '按住任意已配置的格子拖到另一个格子，即可交换两者的位置。',
+      'settings.dragChipHint': '拖到目标格松开',
+      'settings.save': '保存',
+      'settings.cancel': '取消',
+      'settings.close': '关闭',
+      'settings.help': '帮助',
+      'settings.shortcutRecord': '录制快捷键',
+      'settings.shortcutRerecord': '重新录制',
+      'settings.shortcutStop': '取消录制',
+      'settings.shortcutRecording': '请按快捷键…（Esc 取消）',
+      'settings.shortcutRecordIdle': '点击开始录制快捷键',
+      'settings.shortcutClear': '清除快捷键',
+      'settings.shortcutNote': '选中该格时会把按键组合发送给 DSH。请至少使用一个修饰键或功能键。',
+      'settings.shortcutInvalid': '请至少使用 Ctrl / Alt / Shift / Meta 之一，或使用 F1–F12。',
+      'settings.shortcutDanger': '快捷键会直接发送，可能触发 DSH 动作，请谨慎配置。',
+      'settings.shortcutList': 'DSH 快捷键',
+      'settings.shortcutSearch': '搜索功能或快捷键',
+      'settings.shortcutEmpty': '当前窗口没有可用的 DSH 快捷键。',
+      'settings.shortcutUnavailable': '该 DSH 快捷键当前不可用。',
+      'settings.shortcutNone': '未绑定',
+      'settings.shortcutIntro': '从下方选择 DSH 已注册的功能。选中该格时会直接执行该功能，并始终跟随 DSH 当前的快捷键绑定。',
+      'settings.shortcutCustomNote': '录制一组按键，选中该格时发送给 DSH（仅 Web GUI）。若要直接执行 DSH 已有功能，请在上方把类型切换为「DSH 快捷键」。',
+      'settings.customLabel': '自定义命令 / 文本',
+      'settings.customPlaceholder': '输入要填入输入框的命令或文本…',
+      'settings.customNote': '命令和自定义文本都只会填入输入框，按 Enter 才会运行。',
+      'settings.commandsAllFill': '所有命令都会填入输入框，确认后按 Enter 运行。',
+      'settings.triggerDialogTitle': '轮盘触发方式',
+      'settings.triggerDialogSubtitle': '更改会自动保存。',
+      'settings.configSubtitle': '按住鼠标右键拖动展开轮盘。所有命令都只会填入输入框，确认后按 Enter 运行；插件页面会立即打开。',
+      'wheel.idleTitle': '拖动选择',
+      'wheel.idleHint': '松开关闭',
+      'wheel.emptyTitle': '空白格',
+      'wheel.emptyHint': '松开关闭',
+      'wheel.commandKind': '命令',
+      'wheel.panelKind': '插件页面',
+      'wheel.shortcutKind': '快捷键',
+      'wheel.customKind': '自定义命令',
+      'wheel.conversationKind': '对话',
+      'wheel.previousHint': '松开回到上一个对话',
+      'wheel.nextHint': '松开回到下一个对话',
+      'wheel.previousShort': '上一对话',
+      'wheel.nextShort': '下一对话',
+      'wheel.fill': '松手填入 · 不会执行',
+      'wheel.trigger': '松开触发',
+      'wheel.open': '松开打开',
+      'toast.commandFilled': '已把 /{name} 填入输入框，按 Enter 运行（不会自动执行）',
+      'toast.customFilled': '已把自定义命令填入输入框，按 Enter 发送（不会自动执行）',
+      'toast.fillFailed': '无法把 {name} 填入输入框：{error}',
+      'toast.shortcutSent': '已向 DSH 发送 {keys}',
+      'toast.shortcutFailed': '快捷键发送失败：{error}',
+      'toast.shortcutDesktopUnavailable': '自定义快捷键仅支持 Web GUI；桌面版请改用 DSH 快捷键。',
+      'toast.shortcutRan': '已执行「{name}」',
+      'toast.shortcutUnavailable': '该 DSH 快捷键已不可用。',
+      'toast.composerUnavailable': '当前没有可用的输入框，请先打开一个对话。',
+      'toast.commandNeedsConversation': '请先回到对话再使用命令：命令会填入当前可见的输入框。',
+      'toast.panelUnavailable': '该插件页面当前不可用，请先在 DSH 中打开该插件。',
+      'toast.composerBusy': '输入框正在提交，未填入 /{name}；请稍后再试。',
+      'toast.composerNotEmpty': '输入框已有消息，未填入 /{name}；请先清空输入框再试。',
+      'toast.noSession': '请先打开一个对话再使用命令。',
+      'toast.panelOpened': '已打开 {name}',
+      'toast.panelFailed': '无法打开 {name}：{error}',
+      'toast.remoteUnavailable': '当前窗口没有可用的命令目录服务。',
+      'toast.historyBack': '已回到上一个对话',
+      'toast.historyForward': '已回到下一个对话',
+      'toast.historyBackEdge': '没有更早的对话记录了，不能再回到上一个对话。',
+      'toast.historyForwardEdge': '当前已经是最新的对话记录，不能再回到下一个对话。',
+      'toast.historyUnavailable': '当前窗口无法切换对话。',
+      'toast.historyFailed': '切换对话失败：{error}',
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Stores and runtime                                                 */
+    /* ------------------------------------------------------------------ */
+
+    function createStore(initial) {
+      let value = initial
+      const listeners = new Set()
+      return {
+        get() {
+          return value
+        },
+        set(next) {
+          if (Object.is(next, value)) return
+          value = next
+          for (const listener of [...listeners]) {
+            try {
+              listener()
+            } catch (error) {
+              console.error('[wheel-menu] store listener failed', error)
+            }
+          }
+        },
+        subscribe(listener) {
+          listeners.add(listener)
+          return () => {
+            listeners.delete(listener)
+          }
+        },
+      }
+    }
+
+    function useStore(store) {
+      return useSyncExternalStore(store.subscribe, store.get, store.get)
+    }
+
+    function clamp(value, min, max) {
+      return Math.min(max, Math.max(min, value))
+    }
+
+    function numberOr(value, fallback) {
+      const number = Number(value)
+      return Number.isFinite(number) ? number : fallback
+    }
+
+    function emptyCell() {
+      return { type: 'empty', id: '', args: '' }
+    }
+
+    function normalizeShortcut(raw) {
+      if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null
+      const code = typeof raw.code === 'string' ? raw.code.slice(0, 60) : ''
+      const key = typeof raw.key === 'string' ? raw.key.slice(0, 30) : ''
+      if (code === '' && key === '') return null
+      return {
+        code,
+        key,
+        ctrl: raw.ctrl === true,
+        alt: raw.alt === true,
+        shift: raw.shift === true,
+        meta: raw.meta === true,
+      }
+    }
+
+    function formatShortcut(keys) {
+      const shortcut = normalizeShortcut(keys)
+      if (shortcut === null) return ''
+      const parts = []
+      if (shortcut.ctrl) parts.push('Ctrl')
+      if (shortcut.alt) parts.push('Alt')
+      if (shortcut.shift) parts.push('Shift')
+      if (shortcut.meta) parts.push('Meta')
+      let key = shortcut.key
+      if (key === '' || key === 'Unidentified') {
+        key = shortcut.code.replace(/^Key/u, '').replace(/^Digit/u, '')
+      }
+      if (key === ' ') key = 'Space'
+      if (key.length === 1) key = key.toUpperCase()
+      parts.push(key || '?')
+      return parts.join('+')
+    }
+
+    function customCellText(cell) {
+      if (!cell || cell.type !== 'custom' || typeof cell.text !== 'string') return ''
+      return cell.text
+        .split(/\r?\n/u)[0]
+        .replace(/\s+/gu, ' ')
+        .trim()
+        .slice(0, 160)
+    }
+
+    function isEmptyCell(cell) {
+      if (!cell || cell.type === 'empty') return true
+      if (cell.type === 'command' || cell.type === 'panel') return !cell.id
+      if (cell.type === 'shortcut') return normalizeShortcut(cell.keys) === null
+      if (cell.type === 'dshShortcut') return typeof cell.id !== 'string' || cell.id === ''
+      if (cell.type === 'custom') return customCellText(cell) === ''
+      if (cell.type === NAV_BACK || cell.type === NAV_FORWARD) return false
+      return true
+    }
+
+    function defaultConfig() {
+      return {
+        version: 1,
+        trigger: { ...DEFAULT_TRIGGER },
+        cells: Array.from({ length: CELL_COUNT }, emptyCell),
+        seededPanels: false,
+        seededCommands: false,
+      }
+    }
+
+    function normalizeCell(raw) {
+      if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return emptyCell()
+      const type = CELL_TYPES.includes(raw.type) ? raw.type : 'empty'
+      if (type === 'empty') return emptyCell()
+      const label = typeof raw.label === 'string' ? raw.label.trim().slice(0, 80) : ''
+      if (type === 'shortcut') {
+        return { type, keys: normalizeShortcut(raw.keys), label }
+      }
+      if (type === 'dshShortcut') {
+        const id = typeof raw.id === 'string' ? raw.id.trim().slice(0, 300) : ''
+        return { type, id, label }
+      }
+      if (type === 'custom') {
+        const text = typeof raw.text === 'string' ? raw.text.slice(0, 4000) : ''
+        return { type, text, label }
+      }
+      if (type === NAV_BACK || type === NAV_FORWARD) {
+        return { type, label }
+      }
+      const id = typeof raw.id === 'string' ? raw.id.trim().slice(0, 300) : ''
+      const args = typeof raw.args === 'string' ? raw.args.slice(0, 2000) : ''
+      return { type, id, args, label }
+    }
+
+    function normalizeConfig(raw) {
+      const base = defaultConfig()
+      if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return base
+      const trigger = raw.trigger !== null && typeof raw.trigger === 'object' ? raw.trigger : {}
+      base.trigger = {
+        enabled: trigger.enabled !== false,
+        dragThreshold: clamp(Math.round(numberOr(trigger.dragThreshold, DEFAULT_TRIGGER.dragThreshold)), 3, 40),
+        deadZone: clamp(Math.round(numberOr(trigger.deadZone, DEFAULT_TRIGGER.deadZone)), 36, 110),
+        size: clamp(Math.round(numberOr(trigger.size, DEFAULT_TRIGGER.size)), 280, 560),
+      }
+      if (Array.isArray(raw.cells) && raw.cells.length === CELL_COUNT) {
+        base.cells = raw.cells.map(normalizeCell)
+      }
+      base.seededPanels = raw.seededPanels === true
+      base.seededCommands = raw.seededCommands === true
+      return base
+    }
+
+    const runtime = {
+      ctx: null,
+      t: null,
+      lang: 'en',
+      disposed: false,
+      config: createStore(defaultConfig()),
+      source: createStore({ status: 'loading', error: null }),
+      save: createStore({ status: 'idle', error: null }),
+      commands: createStore({ status: 'idle', sessionId: null, items: [], error: null }),
+      panels: createStore({ status: 'loading', items: [], error: null }),
+      localeTick: createStore(0),
+      toast: createStore(null),
+      shortcutCatalog: createStore([]),
+      shortcuts: null,
+      sessionId: null,
+      closeSettings: null,
+      configLoaded: false,
+      saving: false,
+      saveAgain: false,
+      saveTimer: null,
+      saveRetryTimer: null,
+      saveRetryDone: false,
+      toastTimer: null,
+      commandsInFlight: null,
+      history: loadHistory(),
+      navigation: null,
+    }
+
+    function langOf(ctx) {
+      try {
+        const snapshot = ctx.locale.getLocale()
+        if (snapshot && typeof snapshot.active === 'string' && snapshot.active !== '') return snapshot.active
+      } catch {
+        // fall through
+      }
+      return (typeof navigator !== 'undefined' && navigator.language) || 'en'
+    }
+
+    function translate(key, vars) {
+      if (typeof runtime.t === 'function') {
+        try {
+          const translated = runtime.t(key, vars)
+          if (typeof translated === 'string' && translated !== '' && translated !== key) return translated
+        } catch {
+          // fall through to the local dictionaries
+        }
+      }
+      const dictionary = /^zh/iu.test(runtime.lang) ? ZH : EN
+      let text = dictionary[key] ?? EN[key] ?? key
+      if (vars !== undefined) {
+        for (const [name, value] of Object.entries(vars)) {
+          text = text.split('{' + name + '}').join(String(value))
+        }
+      }
+      return text
+    }
+
+    function textError(error) {
+      if (error === null || error === undefined) return 'unknown error'
+      if (typeof error === 'string') return error
+      if (typeof error.message === 'string' && error.message !== '') return error.message
+      return String(error)
+    }
+
+    const reportedDiagnostics = new Set()
+    function reportDiag(event, data) {
+      try {
+        const payload = { event, ...(data || {}) }
+        const text = JSON.stringify(payload)
+        if (reportedDiagnostics.has(event + ':' + text)) return
+        if (reportedDiagnostics.size > 200) reportedDiagnostics.clear()
+        reportedDiagnostics.add(event + ':' + text)
+        fetch('/dsh-wheel-menu/diag', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: text,
+          cache: 'no-store',
+          credentials: 'same-origin',
+        }).catch(() => {})
+      } catch {
+        // Diagnostics are best effort.
+      }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* UI metadata                                                        */
+    /* ------------------------------------------------------------------ */
+
+    function panelById(id) {
+      return runtime.panels.get().items.find(panel => panel.id === id)
+    }
+
+    function shortcutService() {
+      try {
+        const service = typeof runtime.ctx?.get === 'function' ? runtime.ctx.get('shortcuts') : undefined
+        return service || runtime.shortcuts || null
+      } catch {
+        return runtime.shortcuts || null
+      }
+    }
+
+    function shortcutEntryById(id) {
+      if (typeof id !== 'string' || id === '') return undefined
+      try {
+        return runtime.shortcutCatalog.get().find(entry => entry && entry.id === id)
+      } catch {
+        return undefined
+      }
+    }
+
+    function shortcutKeyText(entry) {
+      if (!entry) return ''
+      if (Array.isArray(entry.keys) && entry.keys.length > 0) {
+        try {
+          return entry.keys.join('')
+        } catch {
+          // Fall back to ARIA below.
+        }
+      }
+      return typeof entry.aria === 'string' ? entry.aria : ''
+    }
+
+    function shortcutSearchText(entry) {
+      if (!entry) return ''
+      const values = [entry.label, entry.id, entry.group, shortcutKeyText(entry)]
+      if (Array.isArray(entry.aliases)) values.push(...entry.aliases)
+      return values.filter(value => typeof value === 'string' && value !== '').join(' ').toLowerCase()
+    }
+
+    function shortcutContext() {
+      const active = typeof document === 'undefined' ? null : document.activeElement
+      const element = active instanceof Element ? active : null
+      const region = element && element.closest('.xterm')
+        ? 'terminal'
+        : element && element.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]')
+          ? 'editable'
+          : 'page'
+      let modal = null
+      try {
+        const dialogs = document.querySelectorAll('[role="dialog"], [aria-modal="true"]')
+        const top = dialogs[dialogs.length - 1]
+        if (top instanceof HTMLElement) modal = top.dataset.shortcutModal || 'other'
+      } catch {
+        // A missing modal is the normal wheel case.
+      }
+      return { target: element, region, modal }
+    }
+
+    function dispatchShortcutBinding(binding) {
+      if (!binding || typeof binding.code !== 'string' || binding.code === '') return false
+      const modifiers = Array.isArray(binding.modifiers) ? binding.modifiers : []
+      const key = binding.code.startsWith('Key')
+        ? binding.code.slice(3).toLowerCase()
+        : binding.code.startsWith('Digit')
+          ? binding.code.slice(5)
+          : binding.code
+      const event = new KeyboardEvent('keydown', {
+        key,
+        code: binding.code,
+        ctrlKey: modifiers.includes('control'),
+        altKey: modifiers.includes('alt'),
+        shiftKey: modifiers.includes('shift'),
+        metaKey: modifiers.includes('meta'),
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      })
+      window.dispatchEvent(event)
+      return true
+    }
+
+    function codeForKey(key) {
+      if (typeof key !== 'string' || key === '') return ''
+      if (/^[a-z]$/iu.test(key)) return 'Key' + key.toUpperCase()
+      if (/^[0-9]$/u.test(key)) return 'Digit' + key
+      if (key === ' ') return 'Space'
+      return key
+    }
+
+    function matchShortcutEntry(keys) {
+      const shortcut = normalizeShortcut(keys)
+      if (shortcut === null) return undefined
+      const code = shortcut.code || codeForKey(shortcut.key)
+      let entries = []
+      try {
+        entries = runtime.shortcutCatalog.get()
+      } catch {
+        return undefined
+      }
+      return entries.find(entry => {
+        const binding = entry && entry.binding
+        if (!binding || binding.secondCode !== undefined || binding.code !== code) return false
+        if (entry.issue !== null && entry.issue !== undefined) return false
+        if (Array.isArray(entry.conflicts) && entry.conflicts.length > 0) return false
+        const modifiers = Array.isArray(binding.modifiers) ? binding.modifiers : []
+        return (
+          modifiers.includes('control') === shortcut.ctrl &&
+          modifiers.includes('alt') === shortcut.alt &&
+          modifiers.includes('shift') === shortcut.shift &&
+          modifiers.includes('meta') === shortcut.meta
+        )
+      })
+    }
+
+    function invokeRegisteredShortcut(id, name) {
+      // The live catalog is the only proof that the command still exists.
+      // Invoking a stale id is a silent no-op, so do not report success for it.
+      if (shortcutEntryById(id) === undefined) return false
+      // DSH exposes no public "run by id" call; `registry` is the shortcut
+      // service's own dispatcher. The catalog check above keeps a stale id from
+      // reporting success, and the caller falls back to the binding when this
+      // private field is unavailable.
+      const service = shortcutService()
+      const registry = service && service.registry
+      if (!registry || typeof registry.invoke !== 'function') return false
+      registry.invoke(id, shortcutContext())
+      showToast('success', translate('toast.shortcutRan', { name }), 2600)
+      return true
+    }
+
+    function cellTitle(cell) {
+      if (isEmptyCell(cell)) return translate('wheel.emptyTitle')
+      const configured = cell && typeof cell.label === 'string' ? cell.label.trim() : ''
+      if (configured !== '') return configured
+      if (cell.type === 'command') {
+        const args = typeof cell.args === 'string' ? cell.args.trim() : ''
+        return '/' + cell.id + (args !== '' ? ' ' + args : '')
+      }
+      if (cell.type === 'panel') {
+        const panel = panelById(cell.id)
+        return panel ? panel.label : cell.id
+      }
+      if (cell.type === 'shortcut') return formatShortcut(cell.keys)
+      if (cell.type === 'dshShortcut') {
+        const entry = shortcutEntryById(cell.id)
+        return entry && typeof entry.label === 'string' && entry.label !== '' ? entry.label : cell.id
+      }
+      if (cell.type === 'custom') {
+        const text = customCellText(cell)
+        if (text === '') return translate('wheel.emptyTitle')
+        return text.length > 12 ? text.slice(0, 11) + '…' : text
+      }
+      if (cell.type === NAV_BACK) return translate('settings.typePreviousConversation')
+      if (cell.type === NAV_FORWARD) return translate('settings.typeNextConversation')
+      return translate('wheel.emptyTitle')
+    }
+
+    function cellKind(cell) {
+      if (isEmptyCell(cell)) return ''
+      if (cell.type === 'command') return translate('wheel.commandKind')
+      if (cell.type === 'panel') return translate('wheel.panelKind')
+      if (cell.type === 'shortcut') return translate('wheel.shortcutKind')
+      if (cell.type === 'dshShortcut') return translate('wheel.shortcutKind')
+      if (cell.type === 'custom') return translate('wheel.customKind')
+      if (cell.type === NAV_BACK || cell.type === NAV_FORWARD) return translate('wheel.conversationKind')
+      return ''
+    }
+
+    function cellShortLabel(cell) {
+      if (isEmptyCell(cell)) return ''
+      const configured = cell && typeof cell.label === 'string' ? cell.label.trim() : ''
+      if (configured !== '') return configured
+      if (cell.type === 'command') return '/' + cell.id
+      if (cell.type === 'panel') {
+        const panel = panelById(cell.id)
+        return panel ? panel.label : cell.id
+      }
+      if (cell.type === 'shortcut') return formatShortcut(cell.keys)
+      if (cell.type === 'dshShortcut') {
+        const entry = shortcutEntryById(cell.id)
+        return entry && typeof entry.label === 'string' && entry.label !== '' ? entry.label : cell.id
+      }
+      if (cell.type === 'custom') return customCellText(cell)
+      if (cell.type === NAV_BACK) return translate('wheel.previousShort')
+      if (cell.type === NAV_FORWARD) return translate('wheel.nextShort')
+      return ''
+    }
+
+    /*
+     * The configuration dialog groups the six stored types into five actions:
+     * both shortcut types share the "shortcut" card and choose their own mode
+     * in a dropdown, and both conversation directions share "conversation".
+     */
+    function cellCategory(type) {
+      if (type === 'shortcut' || type === 'dshShortcut') return 'shortcut'
+      if (type === NAV_BACK || type === NAV_FORWARD) return 'conversation'
+      if (type === 'command' || type === 'panel' || type === 'custom') return type
+      return 'empty'
+    }
+
+    function labelGlyphWidth(character, fontSize) {
+      const code = character.codePointAt(0)
+      return code >= 0x2e80 ? fontSize : fontSize * 0.56
+    }
+
+    function fitLabelLine(text, maxWidth, fontSize) {
+      const characters = Array.from(text)
+      let width = 0
+      let index = 0
+      while (index < characters.length) {
+        const next = width + labelGlyphWidth(characters[index], fontSize)
+        if (index > 0 && next > maxWidth) break
+        width = next
+        index += 1
+      }
+      if (index >= characters.length) return text
+      return (index > 1 ? characters.slice(0, index - 1).join('') : characters[0] || '') + '…'
+    }
+
+    /*
+     * A cell gets at most two lines. Splitting at the point that balances the
+     * two halves reads better than filling the first line greedily, which is
+     * what left orphans such as "…工作" / "台" on Chinese labels.
+     */
+    function splitLabel(label, maxWidth, fontSize) {
+      const clean = String(label || '').replace(/\s+/gu, ' ').trim()
+      if (clean === '') return []
+      const characters = Array.from(clean)
+      const widths = characters.map(character => labelGlyphWidth(character, fontSize))
+      const total = widths.reduce((sum, width) => sum + width, 0)
+      if (total <= maxWidth) return [clean]
+      let breakAt = 1
+      let best = Infinity
+      let head = 0
+      for (let index = 1; index < characters.length; index += 1) {
+        head += widths[index - 1]
+        const tail = total - head
+        const short = Math.min(head, tail)
+        const boundary =
+          characters[index - 1] === ' ' ||
+          characters[index] === ' ' ||
+          '/·、，。:;'.includes(characters[index - 1]) ||
+          '/·、，。:;'.includes(characters[index])
+        // Never break inside a Latin word just to balance the two lines, and
+        // treat a stump (a line under a third of the label) as a last resort.
+        const insideWord = /[A-Za-z0-9]/.test(characters[index - 1]) && /[A-Za-z0-9]/.test(characters[index])
+        const stump = short < total * 0.28
+        const score = Math.max(head, tail) * (insideWord ? 1.6 : stump ? 1.5 : boundary ? 0.78 : 1)
+        if (score < best) {
+          best = score
+          breakAt = index
+        }
+      }
+      const first = characters.slice(0, breakAt).join('').trim()
+      const second = characters.slice(breakAt).join('').trim()
+      if (first === '' || second === '') return [fitLabelLine(clean, maxWidth, fontSize)]
+      return [fitLabelLine(first, maxWidth, fontSize), fitLabelLine(second, maxWidth, fontSize)]
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Persistence                                                        */
+    /* ------------------------------------------------------------------ */
+
+    async function loadConfig() {
+      let raw = null
+      let hostReachable = false
+      let error = null
+      for (let attempt = 0; attempt < 2 && !hostReachable; attempt += 1) {
+        try {
+          const response = await fetch(API, { cache: 'no-store', credentials: 'same-origin' })
+          const body = await response.json().catch(() => null)
+          if (!response.ok || !body || body.ok !== true) {
+            throw new Error(body && body.error ? body.error : 'HTTP ' + response.status)
+          }
+          hostReachable = true
+          error = null
+          raw = body.data
+        } catch (failure) {
+          error = textError(failure)
+          if (attempt === 0) {
+            await new Promise(resolve => setTimeout(resolve, 500))
+            if (runtime.disposed) return
+          }
+        }
+      }
+      if (!hostReachable) {
+        try {
+          raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null')
+        } catch {
+          raw = null
+        }
+      }
+      if (runtime.disposed) return
+      runtime.configLoaded = true
+      runtime.config.set(raw === null ? defaultConfig() : normalizeConfig(raw))
+      runtime.source.set({ status: hostReachable ? 'host' : 'local', error })
+      reportDiag('config', { host: hostReachable, error, loaded: raw !== null })
+      refreshPanels()
+      maybeSeedPanels()
+    }
+
+    function queueSave() {
+      if (!runtime.configLoaded || runtime.disposed) return
+      runtime.saveRetryDone = false
+      if (runtime.saveTimer !== null) clearTimeout(runtime.saveTimer)
+      runtime.saveTimer = setTimeout(() => {
+        runtime.saveTimer = null
+        void flushSave()
+      }, 380)
+    }
+
+    async function flushSave() {
+      if (!runtime.configLoaded || runtime.disposed) return
+      if (runtime.saving) {
+        // One POST at a time: a newer edit waits for the in-flight save and then
+        // runs once, so an older response can never overwrite a newer layout.
+        runtime.saveAgain = true
+        return
+      }
+      runtime.saving = true
+      try {
+        const config = runtime.config.get()
+        const serialized = JSON.stringify(config)
+        runtime.save.set({ status: 'saving', error: null })
+        try {
+          const response = await fetch(API, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: serialized,
+            cache: 'no-store',
+            credentials: 'same-origin',
+          })
+          const body = await response.json().catch(() => null)
+          if (!response.ok || !body || body.ok !== true) {
+            throw new Error(body && body.error ? body.error : 'HTTP ' + response.status)
+          }
+          runtime.save.set({ status: 'saved', error: null, at: Date.now() })
+          runtime.saveRetryDone = false
+          try {
+            localStorage.setItem(STORAGE_KEY, serialized)
+          } catch {
+            // The Host copy is authoritative; browser storage is only a fallback.
+          }
+          runtime.source.set({ status: 'host', error: null })
+        } catch (failure) {
+          try {
+            localStorage.setItem(STORAGE_KEY, serialized)
+          } catch {
+            // Nothing more can be done locally.
+          }
+          runtime.save.set({ status: 'local', error: textError(failure) })
+          runtime.source.set({ status: 'local', error: textError(failure) })
+          if (!runtime.saveRetryDone && !runtime.disposed) {
+            runtime.saveRetryDone = true
+            if (runtime.saveRetryTimer !== null) clearTimeout(runtime.saveRetryTimer)
+            runtime.saveRetryTimer = setTimeout(() => {
+              runtime.saveRetryTimer = null
+              void flushSave()
+            }, 1500)
+          }
+        }
+        if (!runtime.disposed && JSON.stringify(runtime.config.get()) !== serialized) runtime.saveAgain = true
+      } finally {
+        runtime.saving = false
+        if (runtime.saveAgain && !runtime.disposed) {
+          runtime.saveAgain = false
+          queueSave()
+        }
+      }
+    }
+
+    function updateConfig(updater) {
+      if (!runtime.ctx) return
+      const current = runtime.config.get()
+      const next = normalizeConfig(typeof updater === 'function' ? updater(current) : updater)
+      runtime.config.set(next)
+      queueSave()
+    }
+
+    function maybeSeedPanels() {
+      if (!runtime.configLoaded || runtime.disposed) return
+      const panels = runtime.panels.get()
+      if (panels.status !== 'ready' || panels.items.length === 0) return
+      const config = runtime.config.get()
+      if (config.seededPanels) return
+      const cells = config.cells.slice()
+      const allEmpty = cells.every(cell => cell.type === 'empty')
+      if (!allEmpty) {
+        updateConfig({ ...config, cells, seededPanels: true })
+        return
+      }
+      let index = INNER_COUNT
+      for (const panel of panels.items) {
+        if (index >= CELL_COUNT) break
+        cells[index] = { type: 'panel', id: panel.id, args: '' }
+        index += 1
+      }
+      updateConfig({ ...config, cells, seededPanels: true })
+      reportDiag('seed', { panels: index - INNER_COUNT })
+    }
+
+    function maybeSeedCommands() {
+      if (!runtime.configLoaded || runtime.disposed) return
+      const state = runtime.commands.get()
+      if (state.status !== 'ready' || state.sessionId !== runtime.sessionId) return
+      const config = runtime.config.get()
+      if (config.seededCommands) return
+      const cells = config.cells.slice()
+      const innerEmpty = cells.slice(0, INNER_COUNT).every(cell => cell.type === 'empty')
+      if (innerEmpty) {
+        const choices = state.items.filter(command => command.name && !command.input)
+        choices.slice(0, INNER_COUNT).forEach((command, index) => {
+          cells[index] = { type: 'command', id: command.name, args: '' }
+        })
+      }
+      updateConfig({ ...config, cells, seededCommands: true })
+      reportDiag('seed', { commands: cells.slice(0, INNER_COUNT).filter(cell => cell.type === 'command').length })
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Live catalogs                                                      */
+    /* ------------------------------------------------------------------ */
+
+    function resolveSlotLabel(label, fallback) {
+      if (typeof label === 'function') {
+        try {
+          const resolved = label()
+          if (typeof resolved === 'string' && resolved.trim() !== '') return resolved.trim()
+        } catch {
+          // fall through
+        }
+      }
+      if (typeof label === 'string' && label.trim() !== '') return label.trim()
+      return fallback
+    }
+
+    function refreshPanels() {
+      const ctx = runtime.ctx
+      if (!ctx) return
+      const slots = ctx.get('slots')
+      if (!slots) {
+        runtime.panels.set({ status: 'unsupported', items: [], error: null })
+        return
+      }
+      const read = key => {
+        try {
+          // `entries` is the reader DSH's own layout code uses; `entriesOfSlot`
+          // stays only as a fallback for older clients that lack it.
+          if (typeof slots.entries === 'function') return slots.entries(key) || []
+          if (typeof slots.entriesOfSlot === 'function') return slots.entriesOfSlot(key) || []
+        } catch {
+          return []
+        }
+        return []
+      }
+      try {
+        const sidebar = read('sidebar.panellist')
+        const main = read('main')
+        const optionsOf = entry => (entry && entry.options ? entry.options : entry) || {}
+        const mainKeys = new Set(main.map(entry => {
+          const options = optionsOf(entry)
+          return options.key || options.id
+        }).filter(Boolean))
+        const items = []
+        const seen = new Set()
+        for (const entry of sidebar) {
+          const options = optionsOf(entry)
+          const id = typeof options.id === 'string' ? options.id : ''
+          if (id === '' || seen.has(id)) continue
+          if (mainKeys.size > 0 && !mainKeys.has(id)) continue
+          const registrant = typeof entry.registrant === 'string'
+            ? entry.registrant
+            : typeof options.registrant === 'string' ? options.registrant : ''
+          if (registrant === '' || registrant === 'WC') continue
+          items.push({
+            id,
+            label: resolveSlotLabel(options.label, id),
+            order: numberOr(options.order, 0),
+            registrant,
+          })
+          seen.add(id)
+        }
+        items.sort((left, right) => left.order - right.order || left.label.localeCompare(right.label))
+        runtime.panels.set({ status: 'ready', items, error: null })
+        reportDiag('panels', { status: 'ready', count: items.length, ids: items.map(item => item.id) })
+        maybeSeedPanels()
+      } catch (failure) {
+        runtime.panels.set({ status: 'error', items: [], error: textError(failure) })
+        reportDiag('panels', { status: 'error', error: textError(failure) })
+      }
+    }
+
+    async function ensureCommands(sessionId) {
+      const ctx = runtime.ctx
+      if (!ctx) return
+      if (!sessionId) {
+        runtime.commands.set({ status: 'idle', sessionId: null, items: [], error: null })
+        return
+      }
+      const state = runtime.commands.get()
+      if (state.sessionId === sessionId && (state.status === 'ready' || state.status === 'loading')) return
+      if (runtime.commandsInFlight === sessionId) return
+      runtime.commandsInFlight = sessionId
+      runtime.commands.set({ status: 'loading', sessionId, items: [], error: null })
+      reportDiag('commands', { phase: 'start' })
+      try {
+        const remote = ctx.get('remote')
+        if (!remote || !remote.commands || typeof remote.commands.list !== 'function') {
+          throw new Error(translate('toast.remoteUnavailable'))
+        }
+        const result = await remote.commands.list(sessionId)
+        if (runtime.disposed) return
+        if (!result || result.ok !== true) {
+          throw new Error(result && result.error ? result.error.message : 'commands.list failed')
+        }
+        if (runtime.sessionId !== sessionId) return
+        const items = (Array.isArray(result.value) ? result.value : [])
+          .filter(command => command && typeof command.name === 'string' && command.name !== '')
+          .map(command => ({
+            name: command.name,
+            description: typeof command.description === 'string' ? command.description : '',
+            input: command.input
+              ? {
+                  hint: typeof command.input.hint === 'string' ? command.input.hint : '',
+                  attachments: command.input.attachments === true,
+                }
+              : null,
+          }))
+          .sort((left, right) => left.name.localeCompare(right.name))
+        runtime.commands.set({ status: 'ready', sessionId, items, error: null })
+        reportDiag('commands', { phase: 'ready', count: items.length, names: items.map(item => item.name) })
+        maybeSeedCommands()
+      } catch (failure) {
+        if (runtime.disposed) return
+        if (runtime.sessionId !== sessionId) return
+        runtime.commands.set({ status: 'error', sessionId, items: [], error: textError(failure) })
+        reportDiag('commands', { phase: 'error', error: textError(failure) })
+      } finally {
+        if (runtime.commandsInFlight === sessionId) runtime.commandsInFlight = null
+      }
+    }
+
+    function setSession(sessionId) {
+      const next = typeof sessionId === 'string' && sessionId !== '' ? sessionId : null
+      if (runtime.sessionId === next) return
+      runtime.sessionId = next
+      if (next === null) {
+        runtime.commands.set({ status: 'idle', sessionId: null, items: [], error: null })
+      } else {
+        noteConversationVisit(next)
+        void ensureCommands(next)
+      }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Conversation click history                                         */
+    /* ------------------------------------------------------------------ */
+
+    function loadHistory() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(HISTORY_KEY) || 'null')
+        if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+          return { ids: [], cursor: -1 }
+        }
+        const ids = Array.isArray(raw.ids)
+          ? raw.ids.filter(id => typeof id === 'string' && id !== '').slice(-HISTORY_LIMIT)
+          : []
+        let cursor = Number.isInteger(raw.cursor) ? raw.cursor : ids.length - 1
+        if (ids.length === 0) cursor = -1
+        else if (cursor < 0) cursor = 0
+        else if (cursor >= ids.length) cursor = ids.length - 1
+        return { ids, cursor }
+      } catch {
+        return { ids: [], cursor: -1 }
+      }
+    }
+
+    function saveHistory() {
+      try {
+        localStorage.setItem(HISTORY_KEY, JSON.stringify(runtime.history))
+      } catch {
+        // The history is a convenience; a full storage quota must not break the wheel.
+      }
+    }
+
+    function trimHistory(history) {
+      while (history.ids.length > HISTORY_LIMIT) {
+        history.ids.shift()
+        history.cursor -= 1
+      }
+      if (history.ids.length === 0) history.cursor = -1
+      else if (history.cursor < 0) history.cursor = 0
+      else if (history.cursor >= history.ids.length) history.cursor = history.ids.length - 1
+    }
+
+    function historyIndexNear(history, sessionId) {
+      if (history.ids[history.cursor] === sessionId) return history.cursor
+      return history.ids.lastIndexOf(sessionId)
+    }
+
+    function historySteps(direction) {
+      const history = runtime.history
+      if (!history || history.ids.length === 0) return 0
+      let cursor = history.cursor
+      const active = runtime.sessionId
+      if (typeof active === 'string' && active !== '') {
+        const index = historyIndexNear(history, active)
+        if (index >= 0) cursor = index
+      }
+      if (cursor < 0) return 0
+      if (direction === NAV_BACK) return Math.max(0, cursor)
+      return Math.max(0, history.ids.length - 1 - cursor)
+    }
+
+    /*
+     * Records the conversation the GUI shows now. A change caused by the
+     * wheel's own Back/Forward cell is not recorded: that navigation only
+     * moves the cursor through the records that already exist.
+     */
+    function noteConversationVisit(sessionId) {
+      const history = runtime.history
+      const navigation = runtime.navigation
+      if (navigation !== null) {
+        runtime.navigation = null
+        if (navigation.target === sessionId) {
+          history.cursor = clamp(numberOr(navigation.index, history.cursor), 0, Math.max(0, history.ids.length - 1))
+          saveHistory()
+          showToast('info', translate(navigation.direction === NAV_BACK ? 'toast.historyBack' : 'toast.historyForward'), 2200)
+          reportDiag('history', { phase: 'wheel-landed', size: history.ids.length, cursor: history.cursor })
+          return
+        }
+      }
+      if (history.cursor >= 0 && history.ids[history.cursor] === sessionId) return
+      history.ids = history.cursor >= 0 ? history.ids.slice(0, history.cursor + 1) : []
+      history.ids.push(sessionId)
+      trimHistory(history)
+      history.cursor = history.ids.length - 1
+      saveHistory()
+      reportDiag('history', { phase: 'visit', size: history.ids.length, cursor: history.cursor })
+    }
+
+    function navigateConversation(direction) {
+      const ctx = runtime.ctx
+      if (!ctx) return
+      const history = runtime.history
+      const active = runtime.sessionId
+      if (typeof active === 'string' && active !== '') {
+        const index = historyIndexNear(history, active)
+        if (index >= 0) history.cursor = index
+      }
+      const step = direction === NAV_BACK ? -1 : 1
+      const targetIndex = history.cursor + step
+      if (targetIndex < 0) {
+        showToast('info', translate('toast.historyBackEdge'), 3200)
+        return
+      }
+      if (targetIndex >= history.ids.length) {
+        showToast('info', translate('toast.historyForwardEdge'), 3200)
+        return
+      }
+      const target = history.ids[targetIndex]
+      if (target === active) {
+        history.cursor = targetIndex
+        saveHistory()
+        return
+      }
+      let workspace
+      try {
+        workspace = ctx.get('uiWorkspace')
+      } catch {
+        workspace = undefined
+      }
+      if (!workspace || typeof workspace.openSession !== 'function') {
+        showToast('error', translate('toast.historyUnavailable'), 3600)
+        return
+      }
+      runtime.navigation = { target, direction, index: targetIndex }
+      history.cursor = targetIndex
+      saveHistory()
+      reportDiag('history', { phase: 'navigate', direction, size: history.ids.length, cursor: history.cursor })
+      try {
+        workspace.openSession(target)
+      } catch (failure) {
+        runtime.navigation = null
+        history.cursor -= step
+        saveHistory()
+        showToast('error', translate('toast.historyFailed', { error: textError(failure) }), 4200)
+      }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Actions                                                            */
+    /* ------------------------------------------------------------------ */
+
+    function showToast(tone, text, duration) {
+      if (runtime.disposed) return
+      if (runtime.toastTimer !== null) {
+        clearTimeout(runtime.toastTimer)
+        runtime.toastTimer = null
+      }
+      runtime.toast.set({ tone, text, id: Date.now() + Math.random() })
+      const delay = duration === undefined ? 2600 : duration
+      if (delay > 0) {
+        runtime.toastTimer = setTimeout(() => {
+          runtime.toastTimer = null
+          runtime.toast.set(null)
+        }, delay)
+      }
+    }
+
+    function fillComposerText(text, label, successText) {
+      const ctx = runtime.ctx
+      if (!ctx || typeof text !== 'string' || text === '') return
+      if (!runtime.sessionId) {
+        showToast('error', translate('toast.noSession'))
+        return
+      }
+      try {
+        const layout = ctx.get('layout')
+        const panel = layout && layout.panelInfo && typeof layout.panelInfo.getSnapshot === 'function'
+          ? layout.panelInfo.getSnapshot()
+          : undefined
+        if (!panel || panel.activePanelId !== null) {
+          showToast('error', translate('toast.commandNeedsConversation'), 4200)
+          return
+        }
+      } catch {
+        showToast('error', translate('toast.commandNeedsConversation'), 4200)
+        return
+      }
+      try {
+        const sessions = ctx.get('sessions')
+        const actx = sessions && typeof sessions.scope === 'function' ? sessions.scope(runtime.sessionId) : undefined
+        if (!actx) throw new Error(translate('toast.noSession'))
+        const conversation = actx.get('conversation')
+        const input = conversation && conversation.input && typeof conversation.input.for === 'function'
+          ? conversation.input.for(actx)
+          : undefined
+        if (!input || typeof input.setDraft !== 'function') {
+          throw new Error(translate('toast.composerUnavailable'))
+        }
+        const state = input.state && typeof input.state.getSnapshot === 'function' ? input.state.getSnapshot() : undefined
+        if (state && (state.phase === 'adjudicating' || state.phase === 'submitting' || state.phase === 'sending')) {
+          showToast('error', translate('toast.composerBusy', { name: label }), 3600)
+          return
+        }
+        const currentDraft = state && typeof state.draft === 'string' ? state.draft : ''
+        if (currentDraft.trim() !== '') {
+          showToast('error', translate('toast.composerNotEmpty', { name: label }), 4200)
+          return
+        }
+        input.setDraft(text)
+        if (typeof input.focus === 'function') input.focus()
+        showToast('success', successText, 3200)
+      } catch (failure) {
+        showToast('error', translate('toast.fillFailed', { name: label, error: textError(failure) }), 4200)
+      }
+    }
+
+    function fillCommand(cell) {
+      const args = typeof cell.args === 'string' ? cell.args.trim() : ''
+      const text = '/' + cell.id + (args !== '' ? ' ' + args : '')
+      fillComposerText(text, '/' + cell.id, translate('toast.commandFilled', { name: cell.id }))
+    }
+
+    function fillCustom(cell) {
+      if (typeof cell.text !== 'string' || cell.text.trim() === '') return
+      fillComposerText(cell.text, translate('wheel.customKind'), translate('toast.customFilled'))
+    }
+
+    function triggerShortcut(cell) {
+      const keys = normalizeShortcut(cell.keys)
+      if (keys === null) return
+      const registered = matchShortcutEntry(keys)
+      if (registered !== undefined) {
+        try {
+          if (invokeRegisteredShortcut(registered.id, registered.label || registered.id)) return
+        } catch (failure) {
+          reportDiag('shortcut-invoke-failed', {
+            id: registered.id,
+            error: textError(failure).slice(0, 300),
+          })
+        }
+      }
+      try {
+        const service = shortcutService()
+        // On Desktop Windows/macOS DSH resolves configurable bindings from the
+        // native keyboard bridge; a DOM KeyboardEvent never reaches them, so a
+        // recorded combination that is not a live DSH binding cannot run there.
+        if (service && service.runtime === 'desktop' && (service.platform === 'windows' || service.platform === 'macos')) {
+          showToast('error', translate('toast.shortcutDesktopUnavailable'), 4200)
+          return
+        }
+        const event = new KeyboardEvent('keydown', {
+          key: keys.key || '',
+          code: keys.code || codeForKey(keys.key),
+          ctrlKey: keys.ctrl,
+          altKey: keys.alt,
+          shiftKey: keys.shift,
+          metaKey: keys.meta,
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+        })
+        window.dispatchEvent(event)
+        showToast('success', translate('toast.shortcutSent', { keys: formatShortcut(keys) }), 2600)
+      } catch (failure) {
+        showToast('error', translate('toast.shortcutFailed', { error: textError(failure) }), 4200)
+      }
+    }
+
+    function triggerDshShortcut(cell) {
+      const id = typeof cell.id === 'string' ? cell.id : ''
+      if (id === '') return
+      const entry = shortcutEntryById(id)
+      const name = cellTitle(cell)
+      if (entry === undefined) {
+        showToast('error', translate('toast.shortcutUnavailable'), 4200)
+        return
+      }
+      try {
+        if (invokeRegisteredShortcut(id, name)) return
+      } catch (failure) {
+        reportDiag('shortcut-invoke-failed', { id, error: textError(failure).slice(0, 300) })
+      }
+      if (entry.binding && dispatchShortcutBinding(entry.binding)) {
+        showToast('success', translate('toast.shortcutSent', { keys: shortcutKeyText(entry) }), 2600)
+        return
+      }
+      showToast('error', translate('toast.shortcutUnavailable'), 4200)
+    }
+
+    function openPanel(cell) {
+      const ctx = runtime.ctx
+      if (!ctx) return
+      const label = cellTitle(cell)
+      try {
+        if (typeof runtime.closeSettings === 'function') {
+          try {
+            runtime.closeSettings()
+          } catch {
+            // The settings shell may already be gone.
+          }
+        }
+        const layout = ctx.get('layout')
+        if (!layout || typeof layout.selectPanel !== 'function') {
+          throw new Error('layout service unavailable')
+        }
+        layout.selectPanel(cell.id)
+        showToast('success', translate('toast.panelOpened', { name: label }))
+      } catch (failure) {
+        const raw = textError(failure)
+        if (/not registered/i.test(raw)) {
+          showToast('error', translate('toast.panelUnavailable', { name: label }), 4200)
+          return
+        }
+        showToast('error', translate('toast.panelFailed', { name: label, error: raw }), 4200)
+      }
+    }
+
+    function executeCell(cell) {
+      if (isEmptyCell(cell)) return
+      if (cell.type === 'command') fillCommand(cell)
+      else if (cell.type === 'panel') openPanel(cell)
+      else if (cell.type === 'shortcut') triggerShortcut(cell)
+      else if (cell.type === 'dshShortcut') triggerDshShortcut(cell)
+      else if (cell.type === 'custom') fillCustom(cell)
+      else if (cell.type === NAV_BACK) navigateConversation(NAV_BACK)
+      else if (cell.type === NAV_FORWARD) navigateConversation(NAV_FORWARD)
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Sessions                                                           */
+    /* ------------------------------------------------------------------ */
+
+    function selectMainSession(state) {
+      if (!state || !state.byId) return undefined
+      const ids = Array.isArray(state.ids) ? state.ids : Object.keys(state.byId)
+      for (const id of ids) {
+        const row = state.byId[id]
+        if (row && (row.retainedBy ? row.retainedBy.mainView : 0) > 0) return id
+      }
+      return undefined
+    }
+
+    function useCurrentSession(useSessions) {
+      const selector = typeof useSessions === 'function' ? useSessions : null
+      if (selector === null) return undefined
+      try {
+        return selector(selectMainSession)
+      } catch {
+        return undefined
+      }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Wheel geometry                                                     */
+    /* ------------------------------------------------------------------ */
+
+    function radii(size, deadZone) {
+      const outer = Math.round(size / 2) - 7
+      const inner = Math.round(clamp(deadZone, 32, outer * 0.52))
+      const middle = Math.round(inner + (outer - inner) * 0.54)
+      return { outer, inner, middle }
+    }
+
+    function pickCell(center, size, deadZone, x, y) {
+      const geometry = radii(size, deadZone)
+      const dx = x - center.x
+      const dy = y - center.y
+      const distance = Math.hypot(dx, dy)
+      if (distance < geometry.inner) return null
+      if (distance > geometry.outer + 4) return null
+      const inner = distance <= geometry.middle
+      const count = inner ? INNER_COUNT : OUTER_COUNT
+      const step = (Math.PI * 2) / count
+      let angle = Math.atan2(dx, -dy)
+      if (angle < 0) angle += Math.PI * 2
+      const index = Math.round(angle / step) % count
+      return { ring: inner ? 'inner' : 'outer', index, cellIndex: inner ? index : INNER_COUNT + index }
+    }
+
+    function polarPoint(cx, cy, radius, angle) {
+      return [cx + radius * Math.cos(angle), cy + radius * Math.sin(angle)]
+    }
+
+    function sectorPath(cx, cy, inner, outer, start, end) {
+      const [x0, y0] = polarPoint(cx, cy, outer, start)
+      const [x1, y1] = polarPoint(cx, cy, outer, end)
+      const [x2, y2] = polarPoint(cx, cy, inner, end)
+      const [x3, y3] = polarPoint(cx, cy, inner, start)
+      const large = end - start > Math.PI ? 1 : 0
+      return (
+        'M' + x0.toFixed(2) + ' ' + y0.toFixed(2) +
+        'A' + outer.toFixed(2) + ' ' + outer.toFixed(2) + ' 0 ' + large + ' 1 ' + x1.toFixed(2) + ' ' + y1.toFixed(2) +
+        'L' + x2.toFixed(2) + ' ' + y2.toFixed(2) +
+        'A' + inner.toFixed(2) + ' ' + inner.toFixed(2) + ' 0 ' + large + ' 0 ' + x3.toFixed(2) + ' ' + y3.toFixed(2) +
+        'Z'
+      )
+    }
+
+    function radialPath(cx, cy, inner, outer, angle) {
+      const [x0, y0] = polarPoint(cx, cy, inner, angle)
+      const [x1, y1] = polarPoint(cx, cy, outer, angle)
+      return 'M' + x0.toFixed(2) + ' ' + y0.toFixed(2) + 'L' + x1.toFixed(2) + ' ' + y1.toFixed(2)
+    }
+
+    /*
+     * The wheel is drawn as one continuous disc, three hairline circles and a
+     * set of radial separators. Wedges only carry a fill, so nothing depends on
+     * a stroke landing on a whole pixel: every value is rounded to the device
+     * grid before it reaches the SVG, and no filter or scaled animation is put
+     * on the layer, which is what kept the previous version fuzzy.
+     */
+    function WheelSurface(props) {
+      const size = props.size
+      const deadZone = props.deadZone
+      const geometry = radii(size, deadZone)
+      const cx = Math.round(size / 2)
+      const cy = Math.round(size / 2)
+      const interactive = props.interactive === true
+      const selected = props.selected
+      const groupRefs = useRef([])
+      const innerStep = (Math.PI * 2) / INNER_COUNT
+      const outerStep = (Math.PI * 2) / OUTER_COUNT
+      const cells = props.cells
+      const compact = size < 300
+      const inset = 1.5
+
+      const surfaceRef = useRef(null)
+      const chipRef = useRef(null)
+      const dragRef = useRef(null)
+      const pointerRef = useRef({ x: 0, y: 0 })
+      const suppressClickRef = useRef(0)
+      const cellsRef = useRef(cells)
+      cellsRef.current = cells
+      const propsRef = useRef(props)
+      propsRef.current = props
+      const [dragView, setDragView] = useState(null)
+      const canDrag = interactive && typeof props.onSwap === 'function'
+
+      function pickCellAt(clientX, clientY) {
+        const element = surfaceRef.current
+        if (!element) return null
+        const rect = element.getBoundingClientRect()
+        const picked = pickCell(
+          { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
+          size,
+          deadZone,
+          clientX,
+          clientY,
+        )
+        return picked ? picked.cellIndex : null
+      }
+
+      function placeDragChip(clientX, clientY) {
+        const element = surfaceRef.current
+        if (!element) return
+        const rect = element.getBoundingClientRect()
+        pointerRef.current = {
+          x: Math.round(clientX - rect.left),
+          y: Math.round(clientY - rect.top),
+        }
+        const chip = chipRef.current
+        if (chip) {
+          chip.style.left = pointerRef.current.x + 'px'
+          chip.style.top = pointerRef.current.y + 'px'
+        }
+      }
+
+      function finishCellDrag(commit, event) {
+        const session = dragRef.current
+        if (!session) return
+        dragRef.current = null
+        const wasActive = session.active
+        try {
+          if (typeof session.cleanup === 'function') session.cleanup()
+        } catch {
+          // The listeners may already be gone.
+        }
+        if (!wasActive) return
+        setDragView(null)
+        document.documentElement.classList.remove('wm-dragging')
+        suppressClickRef.current = performance.now() + 400
+        if (!commit) return
+        const target = event ? pickCellAt(event.clientX, event.clientY) : null
+        if (target === null || target === session.from) return
+        const onSwap = propsRef.current.onSwap
+        if (typeof onSwap === 'function') onSwap(session.from, target)
+      }
+
+      function moveCellDrag(event) {
+        const session = dragRef.current
+        if (!session) return
+        if (!session.active) {
+          const distance = Math.hypot(event.clientX - session.startX, event.clientY - session.startY)
+          if (distance < DRAG_START_DISTANCE) return
+          session.active = true
+          document.documentElement.classList.add('wm-dragging')
+          placeDragChip(event.clientX, event.clientY)
+          session.target = pickCellAt(event.clientX, event.clientY)
+          setDragView({ from: session.from, target: session.target })
+          return
+        }
+        event.preventDefault()
+        placeDragChip(event.clientX, event.clientY)
+        const target = pickCellAt(event.clientX, event.clientY)
+        if (target !== session.target) {
+          session.target = target
+          setDragView(previous => (previous === null ? previous : { ...previous, target }))
+        }
+      }
+
+      function beginCellDrag(event, index) {
+        if (!canDrag || event.button !== 0 || event.pointerType === 'touch') return
+        if (isEmptyCell(cellsRef.current[index])) return
+        finishCellDrag(false)
+        const session = {
+          from: index,
+          startX: event.clientX,
+          startY: event.clientY,
+          active: false,
+          target: null,
+          cleanup: null,
+        }
+        const onMove = moveEvent => moveCellDrag(moveEvent)
+        const onUp = upEvent => {
+          if (upEvent.button !== 0) return
+          finishCellDrag(true, upEvent)
+        }
+        const onCancel = () => finishCellDrag(false)
+        const onKey = keyEvent => {
+          if (keyEvent.key !== 'Escape') return
+          keyEvent.preventDefault()
+          keyEvent.stopPropagation()
+          finishCellDrag(false)
+        }
+        const onBlur = () => finishCellDrag(false)
+        const onScroll = () => finishCellDrag(false)
+        window.addEventListener('pointermove', onMove, true)
+        window.addEventListener('pointerup', onUp, true)
+        window.addEventListener('pointercancel', onCancel, true)
+        window.addEventListener('keydown', onKey, true)
+        window.addEventListener('blur', onBlur)
+        document.addEventListener('scroll', onScroll, true)
+        session.cleanup = () => {
+          window.removeEventListener('pointermove', onMove, true)
+          window.removeEventListener('pointerup', onUp, true)
+          window.removeEventListener('pointercancel', onCancel, true)
+          window.removeEventListener('keydown', onKey, true)
+          window.removeEventListener('blur', onBlur)
+          document.removeEventListener('scroll', onScroll, true)
+        }
+        dragRef.current = session
+      }
+
+      useEffect(
+        () => () => {
+          if (dragRef.current === null) return
+          const cleanup = dragRef.current.cleanup
+          dragRef.current = null
+          try {
+            if (typeof cleanup === 'function') cleanup()
+          } catch {
+            // The listeners may already be gone.
+          }
+          document.documentElement.classList.remove('wm-dragging')
+        },
+        [],
+      )
+
+      const separators = []
+      const sectors = []
+      for (let index = 0; index < CELL_COUNT; index += 1) {
+        const inner = index < INNER_COUNT
+        const localIndex = inner ? index : index - INNER_COUNT
+        const count = inner ? INNER_COUNT : OUTER_COUNT
+        const step = inner ? innerStep : outerStep
+        const bandInner = inner ? geometry.inner : geometry.middle
+        const bandOuter = inner ? geometry.middle : geometry.outer
+        const midRadius = (bandInner + bandOuter) / 2
+        const angle = -Math.PI / 2 + localIndex * step
+        const pad = 1 / midRadius
+        const path = sectorPath(cx, cy, bandInner + inset, bandOuter - inset, angle - step / 2 + pad, angle + step / 2 - pad)
+        // The whole band stays clickable, so the seam between two cells never
+        // becomes a dead strip during a drag.
+        const hitPath = sectorPath(cx, cy, bandInner, bandOuter, angle - step / 2, angle + step / 2)
+        const cell = cells[index] || emptyCell()
+        const isEmpty = isEmptyCell(cell)
+        const isSelected = selected === index
+        const label = cellShortLabel(cell)
+        const fontSize = inner ? (compact ? 10.5 : 12) : (compact ? 9.5 : 11)
+        const arcWidth = (Math.PI * 2 * midRadius) / count
+        const lines = splitLabel(label, arcWidth * 0.86, fontSize)
+        const lineStep = fontSize + 2
+        const firstY = lines.length > 1 ? -((lines.length - 1) * lineStep) / 2 + fontSize * 0.35 : fontSize * 0.35
+        const groupTransform =
+          'translate(' +
+          Math.round(cx + Math.cos(angle) * midRadius) +
+          ' ' +
+          Math.round(cy + Math.sin(angle) * midRadius) +
+          ')'
+        const content = lines.map((line, lineIndex) =>
+          h(
+            'text',
+            {
+              key: 'text-' + lineIndex,
+              x: 0,
+              y: Math.round(firstY + lineIndex * lineStep),
+              className: 'wm-cell-text' + (isSelected ? ' is-selected' : ''),
+              style: { fontSize: fontSize + 'px' },
+            },
+            line,
+          ),
+        )
+
+        separators.push(
+          h('path', {
+            key: 'separator-' + index,
+            d: radialPath(cx, cy, bandInner, bandOuter, angle + step / 2),
+            className: 'wm-separator',
+          }),
+        )
+
+        sectors.push(
+          h(
+            'g',
+            {
+              key: 'sector-' + index,
+              className:
+                'wm-sector' +
+                (isEmpty ? ' is-empty' : '') +
+                (isSelected ? ' is-selected' : '') +
+                (interactive ? ' is-interactive' : '') +
+                (canDrag && !isEmpty ? ' is-draggable' : '') +
+                (dragView !== null && dragView.from === index ? ' is-drag-source' : '') +
+                (dragView !== null && dragView.target === index ? ' is-drop-target' : ''),
+              role: interactive ? 'button' : undefined,
+              tabIndex: interactive ? (isSelected ? 0 : -1) : undefined,
+              ref: interactive
+                ? element => {
+                    groupRefs.current[index] = element
+                  }
+                : undefined,
+              'aria-label': translate('settings.cell', { n: index + 1 }) + ': ' + (label || translate('settings.emptyType')),
+              'aria-pressed': interactive ? isSelected : undefined,
+              onPointerDown: interactive ? event => beginCellDrag(event, index) : undefined,
+              onClick: interactive
+                ? event => {
+                    event.preventDefault()
+                    if (performance.now() < suppressClickRef.current) return
+                    props.onSelect(index)
+                  }
+                : undefined,
+              onDoubleClick: interactive
+                ? event => {
+                    event.preventDefault()
+                    if (performance.now() < suppressClickRef.current) return
+                    if (typeof props.onOpenCell === 'function') props.onOpenCell(index)
+                  }
+                : undefined,
+              onKeyDown: interactive
+                ? event => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault()
+                      if (typeof props.onOpenCell === 'function') props.onOpenCell(index)
+                      else props.onSelect(index)
+                      return
+                    }
+                    if (
+                      event.key === 'ArrowRight' ||
+                      event.key === 'ArrowDown' ||
+                      event.key === 'ArrowLeft' ||
+                      event.key === 'ArrowUp'
+                    ) {
+                      event.preventDefault()
+                      const delta = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1
+                      const next = (index + delta + CELL_COUNT) % CELL_COUNT
+                      props.onSelect(next)
+                      requestAnimationFrame(() => {
+                        const element = groupRefs.current[next]
+                        if (element && typeof element.focus === 'function') element.focus()
+                      })
+                    }
+                  }
+                : undefined,
+            },
+            h('path', { d: hitPath, className: 'wm-sector-hit' }),
+            h('path', { d: path, className: 'wm-sector-shape' }),
+            h('g', { className: 'wm-cell-group', transform: groupTransform }, ...content),
+          ),
+        )
+      }
+
+      const selectedCell = typeof selected === 'number' ? cells[selected] : null
+      let centerTitle = translate('wheel.idleTitle')
+      let centerSub = translate('wheel.idleHint')
+      let centerKind = ''
+      let centerHint = ''
+      if (interactive) {
+        centerTitle = selectedCell ? cellTitle(selectedCell) : translate('wheel.emptyTitle')
+        centerSub = selectedCell && !isEmptyCell(selectedCell) ? cellKind(selectedCell) : translate('settings.emptyType')
+        centerHint = ''
+      } else if (selectedCell) {
+        centerTitle = cellTitle(selectedCell)
+        centerKind = cellKind(selectedCell)
+        centerSub = ''
+        centerHint = isEmptyCell(selectedCell)
+          ? translate('wheel.emptyHint')
+          : selectedCell.type === 'panel'
+            ? translate('wheel.open')
+            : selectedCell.type === NAV_BACK
+              ? translate('wheel.previousHint')
+              : selectedCell.type === NAV_FORWARD
+                ? translate('wheel.nextHint')
+                : selectedCell.type === 'shortcut' || selectedCell.type === 'dshShortcut'
+                  ? translate('wheel.trigger')
+                  : translate('wheel.fill')
+      }
+
+      const hubSize = Math.max(76, geometry.inner * 2 - 20)
+
+      return h(
+        'div',
+        {
+          className: 'wm-wheel-surface' + (dragView === null ? '' : ' is-dragging'),
+          ref: surfaceRef,
+          style: { width: size + 'px', height: size + 'px' },
+        },
+        h(
+          'svg',
+          {
+            width: size,
+            height: size,
+            viewBox: '0 0 ' + size + ' ' + size,
+            'aria-hidden': interactive ? undefined : true,
+            focusable: 'false',
+          },
+          h('circle', { cx: cx, cy: cy, r: geometry.outer, className: 'wm-disc' }),
+          h('g', { className: 'wm-separators' }, separators),
+          h('circle', { cx: cx, cy: cy, r: geometry.middle - 0.5, className: 'wm-split' }),
+          sectors,
+          h('circle', { cx: cx, cy: cy, r: geometry.inner, className: 'wm-hub-fill' }),
+          h('circle', {
+            cx: cx,
+            cy: cy,
+            r: geometry.inner + 0.5,
+            // The overlay lights the hub ring for the cell being aimed at. The
+            // settings preview always has a selection, so it keeps the quiet
+            // hairline instead of showing a permanent bright ring.
+            className: 'wm-hub-ring' + (!interactive && selectedCell ? ' is-active' : ''),
+          }),
+          h('circle', { cx: cx, cy: cy, r: geometry.outer - 0.5, className: 'wm-rim' }),
+        ),
+        h(
+          'div',
+          {
+            className: 'wm-center',
+            style: {
+              width: hubSize + 'px',
+              height: hubSize + 'px',
+              left: Math.round(cx - hubSize / 2) + 'px',
+              top: Math.round(cy - hubSize / 2) + 'px',
+            },
+          },
+          centerKind ? h('div', { className: 'wm-center-kind' }, centerKind) : null,
+          h('div', { className: 'wm-center-title' }, centerTitle),
+          centerSub ? h('div', { className: 'wm-center-sub' }, centerSub) : null,
+          centerHint ? h('div', { className: 'wm-center-hint' }, centerHint) : null,
+        ),
+        dragView === null
+          ? null
+          : h(
+              'div',
+              {
+                className: 'wm-drag-chip',
+                ref: chipRef,
+                role: 'presentation',
+                style: {
+                  left: pointerRef.current.x + 'px',
+                  top: pointerRef.current.y + 'px',
+                },
+              },
+              h(
+                'span',
+                { className: 'wm-drag-chip-label' },
+                cellShortLabel(cells[dragView.from] || emptyCell()) || translate('settings.emptyType'),
+              ),
+              h('span', { className: 'wm-drag-chip-hint' }, translate('settings.dragChipHint')),
+            ),
+      )
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Overlay and trigger                                                */
+    /* ------------------------------------------------------------------ */
+
+    function WheelOverlay(props) {
+      const config = useStore(runtime.config)
+      useStore(runtime.panels)
+      const toast = useStore(runtime.toast)
+      useStore(runtime.localeTick)
+      useStore(runtime.shortcutCatalog)
+      const [wheel, setWheel] = useState(null)
+      const sessionId = useCurrentSession(props.useSessions)
+      const configRef = useRef(config)
+      configRef.current = config
+
+      const pointer = useRef({
+        phase: 'idle',
+        startX: 0,
+        startY: 0,
+        center: { x: 0, y: 0 },
+        size: 0,
+        selected: null,
+        suppressUntil: 0,
+      })
+
+      useEffect(() => {
+        if (typeof sessionId === 'string' && sessionId !== '') {
+          reportDiag('session', { has: true })
+          setSession(sessionId)
+        } else {
+          setSession(null)
+        }
+      }, [sessionId])
+
+      useEffect(() => {
+        if (typeof sessionId === 'string' && sessionId !== '') void ensureCommands(sessionId)
+      }, [sessionId])
+
+      useEffect(() => {
+        const currentPointer = pointer.current
+
+        function resetPointer() {
+          currentPointer.phase = 'idle'
+          currentPointer.selected = null
+          currentPointer.size = 0
+          document.documentElement.classList.remove(OPEN_CLASS)
+          setWheel(null)
+        }
+
+        function closeCancel() {
+          if (currentPointer.phase === 'idle') return
+          resetPointer()
+        }
+
+        function computeSize(cfg) {
+          const viewport = Math.min(window.innerWidth, window.innerHeight)
+          // Never let the preferred diameter exceed the usable viewport; the
+          // 120 px floor only keeps a degenerate window from producing 0.
+          const available = Math.min(window.innerWidth - 20, window.innerHeight - 20, viewport - 12)
+          const raw = Math.min(cfg.trigger.size, available)
+          // An even size keeps the centre, the rim and the hairlines on whole pixels.
+          return Math.max(120, Math.round(raw / 2) * 2)
+        }
+
+        function normalizeCenter(x, y, size) {
+          const margin = 8
+          const half = size / 2
+          return {
+            x: clamp(x, half + margin, Math.max(half + margin, window.innerWidth - half - margin)),
+            y: clamp(y, half + margin, Math.max(half + margin, window.innerHeight - half - margin)),
+          }
+        }
+
+        function openAt(event, cfg) {
+          const size = computeSize(cfg)
+          const center = normalizeCenter(currentPointer.startX, currentPointer.startY, size)
+          currentPointer.phase = 'open'
+          currentPointer.center = center
+          currentPointer.size = size
+          document.documentElement.classList.add(OPEN_CLASS)
+          currentPointer.selected = null
+          setWheel({ center, size, selected: null })
+          if (event.cancelable) event.preventDefault()
+        }
+
+        function updateSelection(event, cfg) {
+          if (currentPointer.phase !== 'open') return
+          const picked = pickCell(
+            currentPointer.center,
+            currentPointer.size,
+            cfg.trigger.deadZone,
+            event.clientX,
+            event.clientY,
+          )
+          const next = picked ? picked.cellIndex : null
+          if (next === currentPointer.selected) return
+          currentPointer.selected = next
+          setWheel(previous => (previous ? { ...previous, selected: next } : previous))
+        }
+
+        function modalOpen() {
+          try {
+            const dialog = document.querySelector('[role="dialog"][aria-modal="true"]')
+            if (dialog === null) return false
+            const rect = dialog.getBoundingClientRect()
+            if (rect.width < 4 || rect.height < 4) return false
+            const style = window.getComputedStyle(dialog)
+            return style.visibility !== 'hidden' && style.display !== 'none'
+          } catch {
+            return false
+          }
+        }
+
+        function onPointerDown(event) {
+          if (event.button !== 2) {
+            if (currentPointer.phase !== 'idle' && event.button === 0) {
+              if (event.cancelable) event.preventDefault()
+              event.stopPropagation()
+              closeCancel()
+            }
+            return
+          }
+          if (event.pointerType === 'touch') return
+          const cfg = configRef.current
+          if (!cfg.trigger.enabled) return
+          if (modalOpen()) return
+          if (currentPointer.phase !== 'idle') resetPointer()
+          currentPointer.phase = 'pending'
+          currentPointer.startX = event.clientX
+          currentPointer.startY = event.clientY
+          currentPointer.selected = null
+        }
+
+        function onPointerMove(event) {
+          const cfg = configRef.current
+          if (currentPointer.phase === 'pending') {
+            if ((event.buttons & 2) === 0) {
+              resetPointer()
+              return
+            }
+            const distance = Math.hypot(event.clientX - currentPointer.startX, event.clientY - currentPointer.startY)
+            if (distance >= cfg.trigger.dragThreshold) {
+              openAt(event, cfg)
+            }
+            return
+          }
+          if (currentPointer.phase === 'open') {
+            if ((event.buttons & 2) === 0) {
+              closeCancel()
+              return
+            }
+            updateSelection(event, cfg)
+            if (event.cancelable) event.preventDefault()
+            event.stopPropagation()
+          }
+        }
+
+        function onPointerUp(event) {
+          if (event.button !== 2) return
+          if (currentPointer.phase !== 'open') {
+            if (currentPointer.phase === 'pending') resetPointer()
+            return
+          }
+          event.preventDefault()
+          event.stopPropagation()
+          currentPointer.suppressUntil = performance.now() + 500
+          const index = currentPointer.selected
+          const cfg = configRef.current
+          const cell = typeof index === 'number' ? cfg.cells[index] : null
+          resetPointer()
+          if (cell && !isEmptyCell(cell)) executeCell(cell)
+        }
+
+        function onContextMenu(event) {
+          const now = performance.now()
+          if (currentPointer.phase === 'open' || now < currentPointer.suppressUntil) {
+            event.preventDefault()
+            event.stopPropagation()
+            return
+          }
+          if (currentPointer.phase === 'pending') resetPointer()
+        }
+
+        function onKeyDown(event) {
+          if (event.key !== 'Escape') return
+          if (currentPointer.phase === 'idle') return
+          event.preventDefault()
+          event.stopPropagation()
+          resetPointer()
+        }
+
+        function onBlur() {
+          closeCancel()
+        }
+
+        function onVisibility() {
+          if (document.visibilityState === 'hidden') closeCancel()
+        }
+
+        function onScroll() {
+          if (currentPointer.phase !== 'idle') closeCancel()
+        }
+
+        function onResize() {
+          if (currentPointer.phase !== 'idle') closeCancel()
+        }
+
+        function onPointerOut(event) {
+          if (event.relatedTarget === null && event.pointerType !== 'touch') closeCancel()
+        }
+
+        window.addEventListener('pointerdown', onPointerDown, true)
+        window.addEventListener('pointermove', onPointerMove, true)
+        window.addEventListener('pointerup', onPointerUp, true)
+        window.addEventListener('pointercancel', closeCancel, true)
+        window.addEventListener('contextmenu', onContextMenu, true)
+        window.addEventListener('keydown', onKeyDown, true)
+        window.addEventListener('blur', onBlur)
+        window.addEventListener('resize', onResize)
+        document.addEventListener('visibilitychange', onVisibility)
+        document.addEventListener('scroll', onScroll, true)
+        document.addEventListener('pointerout', onPointerOut, true)
+        return () => {
+          resetPointer()
+          window.removeEventListener('pointerdown', onPointerDown, true)
+          window.removeEventListener('pointermove', onPointerMove, true)
+          window.removeEventListener('pointerup', onPointerUp, true)
+          window.removeEventListener('pointercancel', closeCancel, true)
+          window.removeEventListener('contextmenu', onContextMenu, true)
+          window.removeEventListener('keydown', onKeyDown, true)
+          window.removeEventListener('blur', onBlur)
+          window.removeEventListener('resize', onResize)
+          document.removeEventListener('visibilitychange', onVisibility)
+          document.removeEventListener('scroll', onScroll, true)
+          document.removeEventListener('pointerout', onPointerOut, true)
+        }
+      }, [])
+
+      const wheelNode =
+        wheel === null
+          ? null
+          : h(
+              'div',
+              {
+                className: 'wm-wheel-position',
+                style: {
+                  // Whole-pixel placement: the SVG then rasterises on the device grid.
+                  left: Math.round(wheel.center.x - wheel.size / 2) + 'px',
+                  top: Math.round(wheel.center.y - wheel.size / 2) + 'px',
+                  width: wheel.size + 'px',
+                  height: wheel.size + 'px',
+                },
+              },
+              h(WheelSurface, {
+                size: wheel.size,
+                deadZone: config.trigger.deadZone,
+                cells: config.cells,
+                selected: wheel.selected,
+                interactive: false,
+              }),
+            )
+
+      const toastNode =
+        toast === null
+          ? null
+          : h(
+              'div',
+              { className: 'wm-toast is-' + toast.tone, role: 'status', 'aria-live': 'polite' },
+              h('span', { className: 'wm-toast-dot' }),
+              h('span', { className: 'wm-toast-text' }, toast.text),
+            )
+
+      if (wheelNode === null && toastNode === null) return null
+      return h(
+        'div',
+        { className: 'wm-wheel-layer' },
+        wheelNode === null ? null : h('div', { className: 'wm-scrim', key: 'scrim' }),
+        wheelNode,
+        toastNode,
+      )
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Shared controls                                                    */
+    /* ------------------------------------------------------------------ */
+
+    function useElementWidth(ref) {
+      const [width, setWidth] = useState(0)
+      useEffect(() => {
+        const element = ref.current
+        if (!element) return undefined
+        const observer = new ResizeObserver(entries => {
+          for (const entry of entries) setWidth(entry.contentRect.width)
+        })
+        observer.observe(element)
+        setWidth(element.getBoundingClientRect().width)
+        return () => observer.disconnect()
+      }, [ref])
+      return width
+    }
+
+    function Switch(props) {
+      return h(
+        'button',
+        {
+          type: 'button',
+          role: 'switch',
+          'aria-checked': props.checked,
+          'aria-label': props.label,
+          className: 'wm-switch' + (props.checked ? ' is-on' : ''),
+          onClick: () => props.onChange(!props.checked),
+        },
+        h('span', { className: 'wm-switch-track' }, h('span', { className: 'wm-switch-thumb' })),
+      )
+    }
+
+    function NumberField(props) {
+      const [draft, setDraft] = useState(String(props.value))
+      useEffect(() => {
+        setDraft(String(props.value))
+      }, [props.value])
+      const commit = () => {
+        const parsed = Number(draft)
+        if (!Number.isFinite(parsed)) {
+          setDraft(String(props.value))
+          return
+        }
+        const clamped = Math.min(props.max, Math.max(props.min, Math.round(parsed)))
+        setDraft(String(clamped))
+        props.onChange(clamped)
+      }
+      return h(
+        'label',
+        { className: 'wm-field' },
+        h('span', { className: 'wm-field-label' }, props.label),
+        h('input', {
+          className: 'wm-input',
+          type: 'number',
+          value: draft,
+          min: props.min,
+          max: props.max,
+          step: 1,
+          onChange: event => setDraft(event.target.value),
+          onBlur: commit,
+          onKeyDown: event => {
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              commit()
+              event.currentTarget.blur()
+            }
+          },
+        }),
+        h('span', { className: 'wm-field-hint' }, props.hint),
+      )
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Configuration dialogs                                              */
+    /* ------------------------------------------------------------------ */
+
+    /*
+     * A theme-native dropdown. The browser's <select> popup is drawn by the
+     * platform and mixes a light list with the dark Harness text, so the menu is
+     * a button plus a small listbox that follows the same tokens as the dialog.
+     */
+    function SelectMenu(props) {
+      const options = Array.isArray(props.options) ? props.options : []
+      const value = props.value
+      const [open, setOpen] = useState(false)
+      const [active, setActive] = useState(0)
+      const rootRef = useRef(null)
+      const buttonRef = useRef(null)
+      const selectedIndex = Math.max(0, options.findIndex(option => option.value === value))
+      const selected = options[selectedIndex] || null
+
+      useEffect(() => {
+        if (typeof props.onOpenChange === 'function') props.onOpenChange(open)
+      }, [open, props.onOpenChange])
+
+      useEffect(() => {
+        if (!open) return undefined
+        const onPointerDown = event => {
+          if (rootRef.current && event.target instanceof Node && !rootRef.current.contains(event.target)) {
+            setOpen(false)
+          }
+        }
+        const onKeyDown = event => {
+          if (event.key !== 'Escape') return
+          event.preventDefault()
+          event.stopPropagation()
+          setOpen(false)
+          if (buttonRef.current) buttonRef.current.focus()
+        }
+        const onScroll = () => setOpen(false)
+        document.addEventListener('pointerdown', onPointerDown, true)
+        window.addEventListener('keydown', onKeyDown, true)
+        document.addEventListener('scroll', onScroll, true)
+        return () => {
+          document.removeEventListener('pointerdown', onPointerDown, true)
+          window.removeEventListener('keydown', onKeyDown, true)
+          document.removeEventListener('scroll', onScroll, true)
+        }
+      }, [open])
+
+      function openMenu() {
+        setActive(selectedIndex)
+        setOpen(true)
+      }
+
+      function choose(index) {
+        const option = options[index]
+        setOpen(false)
+        if (option && typeof props.onChange === 'function' && option.value !== value) props.onChange(option.value)
+        if (buttonRef.current) buttonRef.current.focus()
+      }
+
+      function onButtonKeyDown(event) {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault()
+          if (!open) {
+            openMenu()
+            return
+          }
+          const direction = event.key === 'ArrowDown' ? 1 : -1
+          setActive(current => clamp(current + direction, 0, options.length - 1))
+          return
+        }
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          if (!open) openMenu()
+          else choose(active)
+          return
+        }
+        if (event.key === 'Escape' && open) {
+          event.preventDefault()
+          setOpen(false)
+        }
+      }
+
+      return h(
+        'div',
+        { className: 'wm-select-menu' + (open ? ' is-open' : ''), ref: rootRef },
+        h(
+          'button',
+          {
+            type: 'button',
+            ref: buttonRef,
+            className: 'wm-select-trigger',
+            role: 'combobox',
+            'aria-haspopup': 'listbox',
+            'aria-expanded': open,
+            'aria-label': props.label,
+            onClick: () => (open ? setOpen(false) : openMenu()),
+            onKeyDown: onButtonKeyDown,
+          },
+          h('span', { className: 'wm-select-value' }, selected === null ? '' : selected.label),
+          h('span', { className: 'wm-select-caret', 'aria-hidden': true }),
+        ),
+        open
+          ? h(
+              'div',
+              { className: 'wm-select-popup', role: 'listbox', 'aria-label': props.label },
+              options.map((option, index) =>
+                h(
+                  'button',
+                  {
+                    key: option.value,
+                    type: 'button',
+                    role: 'option',
+                    'aria-selected': option.value === value,
+                    className:
+                      'wm-select-option' +
+                      (option.value === value ? ' is-selected' : '') +
+                      (index === active ? ' is-active' : ''),
+                    onPointerEnter: () => setActive(index),
+                    onClick: () => choose(index),
+                  },
+                  option.label,
+                ),
+              ),
+            )
+          : null,
+      )
+    }
+
+    function DialogShell(props) {
+      useEffect(() => {
+        const onKey = event => {
+          if (event.key !== 'Escape') return
+          if (props.escapeDisabled) return
+          event.preventDefault()
+          event.stopPropagation()
+          props.onClose()
+        }
+        window.addEventListener('keydown', onKey, true)
+        return () => window.removeEventListener('keydown', onKey, true)
+      }, [props.onClose, props.escapeDisabled])
+
+      const layer = h(
+        'div',
+        { className: 'wm-dialog-layer' },
+        h('div', { className: 'wm-dialog-scrim', onClick: props.onClose }),
+        h(
+          'div',
+          {
+            className: 'wm-dialog',
+            role: 'dialog',
+            'aria-modal': 'true',
+            'aria-label': props.title,
+          },
+          h(
+            'div',
+            { className: 'wm-dialog-head' },
+            h(
+              'div',
+              { className: 'wm-dialog-head-copy' },
+              h('div', { className: 'wm-dialog-title' }, props.title),
+              props.subtitle ? h('div', { className: 'wm-dialog-sub' }, props.subtitle) : null,
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'wm-dialog-close',
+                'aria-label': translate('settings.close'),
+                onClick: props.onClose,
+              },
+              '×',
+            ),
+          ),
+          h('div', { className: 'wm-dialog-body' }, props.children),
+          props.footer ? h('div', { className: 'wm-dialog-foot' }, props.footer) : null,
+        ),
+      )
+      return createPortal ? createPortal(layer, document.body) : layer
+    }
+
+    function CellConfigDialog(props) {
+      const { index, cell, panelsState, commandsState, onClose, onSave } = props
+      /*
+       * The card grid selects a category (both shortcut types share one card
+       * and both conversation directions share another); the mode dropdown in
+       * each of those bodies selects the stored cell type.
+       */
+      const [type, setType] = useState(cellCategory(cell.type))
+      const [shortcutMode, setShortcutMode] = useState(cell.type === 'shortcut' ? 'shortcut' : 'dshShortcut')
+      const [conversationMode, setConversationMode] = useState(cell.type === NAV_FORWARD ? NAV_FORWARD : NAV_BACK)
+      const [menuOpen, setMenuOpen] = useState(false)
+      const [label, setLabel] = useState(typeof cell.label === 'string' ? cell.label : '')
+      const [commandId, setCommandId] = useState(cell.type === 'command' ? cell.id : '')
+      const [args, setArgs] = useState(cell.type === 'command' ? cell.args || '' : '')
+      const [panelId, setPanelId] = useState(cell.type === 'panel' ? cell.id : '')
+      const [dshShortcutId, setDshShortcutId] = useState(cell.type === 'dshShortcut' ? cell.id : '')
+      const [shortcutQuery, setShortcutQuery] = useState('')
+      const [keys, setKeys] = useState(cell.type === 'shortcut' ? normalizeShortcut(cell.keys) : null)
+      const [text, setText] = useState(cell.type === 'custom' ? cell.text || '' : '')
+      const [query, setQuery] = useState('')
+      const [recording, setRecording] = useState(false)
+      const [recordError, setRecordError] = useState('')
+      useStore(runtime.shortcutCatalog)
+
+      const shortcutCatalog = runtime.shortcutCatalog.get()
+      const shortcutRows = Array.isArray(shortcutCatalog) ? shortcutCatalog : []
+      const selectedDshShortcut = shortcutRows.find(entry => entry && entry.id === dshShortcutId)
+      const filteredShortcuts = shortcutRows.filter(entry => {
+        if (shortcutQuery.trim() === '') return true
+        return shortcutSearchText(entry).includes(shortcutQuery.trim().toLowerCase())
+      })
+      const selectedCommand = commandsState.items.find(command => command.name === commandId)
+      const selectedPanel = panelsState.items.find(panel => panel.id === panelId)
+      const filteredCommands = commandsState.items.filter(command => {
+        if (query.trim() === '') return true
+        const needle = query.trim().toLowerCase()
+        return (command.name + ' ' + command.description).toLowerCase().includes(needle)
+      })
+      const inner = index < INNER_COUNT
+      const localIndex = inner ? index + 1 : index - INNER_COUNT + 1
+
+      useEffect(() => {
+        if (!recording) return undefined
+        const service = shortcutService()
+        try {
+          const pending = service && typeof service.recording === 'function' ? service.recording(true) : null
+          if (pending && typeof pending.catch === 'function') pending.catch(() => {})
+        } catch {
+          // Recording still works through the DOM listener when the native bridge is absent.
+        }
+        reportDiag('record', { phase: 'start' })
+        const onKey = event => {
+          event.preventDefault()
+          event.stopPropagation()
+          if (event.key === 'Escape') {
+            setRecording(false)
+            return
+          }
+          if (event.key === 'Control' || event.key === 'Shift' || event.key === 'Alt' || event.key === 'Meta') return
+          const next = normalizeShortcut({
+            code: event.code,
+            key: event.key,
+            ctrl: event.ctrlKey,
+            alt: event.altKey,
+            shift: event.shiftKey,
+            meta: event.metaKey,
+          })
+          if (next === null) return
+          const hasModifier = next.ctrl || next.alt || next.shift || next.meta
+          const isFunctionKey = /^F\d{1,2}$/u.test(next.key)
+          if (!hasModifier && !isFunctionKey) {
+            setRecordError(translate('settings.shortcutInvalid'))
+            return
+          }
+          setRecordError('')
+          setKeys(next)
+          setRecording(false)
+        }
+        window.addEventListener('keydown', onKey, true)
+        return () => {
+          window.removeEventListener('keydown', onKey, true)
+          reportDiag('record', { phase: 'stop' })
+          try {
+            const pending = service && typeof service.recording === 'function' ? service.recording(false) : null
+            if (pending && typeof pending.catch === 'function') pending.catch(() => {})
+          } catch {
+            // The owning window may already be gone.
+          }
+        }
+      }, [recording])
+
+      function pickType(next) {
+        setType(next)
+        if (next !== 'shortcut') setRecording(false)
+        if (next === 'command' && commandId === '' && commandsState.items.length > 0) {
+          setCommandId(commandsState.items[0].name)
+        }
+        if (next === 'panel' && panelId === '' && panelsState.items.length > 0) {
+          setPanelId(panelsState.items[0].id)
+        }
+      }
+
+      function renderModeRow(label, value, options, onChange) {
+        return h(
+          'div',
+          { className: 'wm-mode-row' },
+          h('span', { className: 'wm-mode-label' }, label),
+          h(SelectMenu, {
+            label,
+            value,
+            options,
+            onChange,
+            onOpenChange: setMenuOpen,
+          }),
+        )
+      }
+
+      const canSave =
+        type === 'empty' ||
+        type === 'conversation' ||
+        (type === 'command' && commandId.trim() !== '') ||
+        (type === 'panel' && panelId.trim() !== '') ||
+        (type === 'shortcut' &&
+          (shortcutMode === 'shortcut' ? keys !== null : dshShortcutId.trim() !== '')) ||
+        (type === 'custom' && text.trim() !== '')
+
+      function save() {
+        if (!canSave) return
+        const customLabel = label.trim()
+        let next
+        if (type === 'empty') next = emptyCell()
+        else if (type === 'command') next = { type: 'command', id: commandId.trim(), args, label: customLabel }
+        else if (type === 'panel') next = { type: 'panel', id: panelId.trim(), args: '', label: customLabel }
+        else if (type === 'shortcut') {
+          next = shortcutMode === 'shortcut'
+            ? { type: 'shortcut', keys, label: customLabel }
+            : { type: 'dshShortcut', id: dshShortcutId.trim(), label: customLabel }
+        } else if (type === 'conversation') next = { type: conversationMode, label: customLabel }
+        else next = { type: 'custom', text, label: customLabel }
+        onSave(next)
+      }
+
+      const typeOptions = [
+        { value: 'command', label: translate('settings.commandType') },
+        { value: 'panel', label: translate('settings.panelType') },
+        { value: 'shortcut', label: translate('settings.typeShortcutGroup') },
+        { value: 'custom', label: translate('settings.typeCustom') },
+        { value: 'conversation', label: translate('settings.typeConversationGroup') },
+        { value: 'empty', label: translate('settings.emptyType') },
+      ]
+
+      let body = null
+      if (type === 'command') {
+        body = h(
+          'div',
+          { className: 'wm-dialog-stack' },
+          h('div', { className: 'wm-dialog-section-title' }, translate('settings.commandList')),
+          commandsState.status === 'loading'
+            ? h('div', { className: 'wm-note' }, translate('settings.commandLoading'))
+            : commandsState.status === 'error'
+              ? h('div', { className: 'wm-note is-error' }, translate('settings.commandError', { error: commandsState.error }))
+              : !runtime.sessionId
+                ? h('div', { className: 'wm-note' }, translate('settings.commandNeedSession'))
+                : commandsState.items.length === 0
+                  ? h('div', { className: 'wm-note' }, translate('settings.commandEmpty'))
+                  : h(
+                      'div',
+                      { className: 'wm-dialog-picker' },
+                      h('input', {
+                        className: 'wm-input',
+                        type: 'search',
+                        value: query,
+                        placeholder: translate('settings.commandSearch'),
+                        onChange: event => setQuery(event.target.value),
+                      }),
+                      commandId !== '' && selectedCommand === undefined
+                        ? h('div', { className: 'wm-note is-warn' }, translate('settings.commandUnavailable'))
+                        : null,
+                      h(
+                        'div',
+                        { className: 'wm-list', role: 'listbox', 'aria-label': translate('settings.commandList') },
+                        filteredCommands.map(command =>
+                          h(
+                            'button',
+                            {
+                              key: command.name,
+                              type: 'button',
+                              role: 'option',
+                              'aria-selected': commandId === command.name,
+                              className: 'wm-row' + (commandId === command.name ? ' is-active' : ''),
+                              onClick: () => setCommandId(command.name),
+                            },
+                            h(
+                              'span',
+                              { className: 'wm-row-name' },
+                              h('span', { className: 'wm-code' }, '/' + command.name),
+                              command.input ? h('span', { className: 'wm-tag' }, command.input.hint || 'input') : null,
+                            ),
+                            command.description ? h('span', { className: 'wm-row-desc' }, command.description) : null,
+                          ),
+                        ),
+                        filteredCommands.length === 0
+                          ? h('div', { className: 'wm-empty' }, translate('settings.commandEmpty'))
+                          : null,
+                      ),
+                    ),
+          h(
+            'label',
+            { className: 'wm-field' },
+            h('span', { className: 'wm-field-label' }, translate('settings.arguments')),
+            h('input', {
+              className: 'wm-input',
+              type: 'text',
+              value: args,
+              placeholder: selectedCommand && selectedCommand.input
+                ? selectedCommand.input.hint
+                : translate('settings.argumentsHint'),
+              onChange: event => setArgs(event.target.value),
+            }),
+            h('span', { className: 'wm-field-hint' }, translate('settings.commandsAllFill')),
+          ),
+        )
+      } else if (type === 'panel') {
+        body = h(
+          'div',
+          { className: 'wm-dialog-stack' },
+          h('div', { className: 'wm-dialog-section-title' }, translate('settings.panelList')),
+          panelsState.status === 'loading'
+            ? h('div', { className: 'wm-note' }, translate('settings.panelLoading'))
+            : panelsState.status === 'error'
+              ? h('div', { className: 'wm-note is-error' }, translate('settings.panelError', { error: panelsState.error }))
+              : panelsState.items.length === 0
+                ? h('div', { className: 'wm-note' }, translate('settings.panelEmpty'))
+                : h(
+                    'div',
+                    { className: 'wm-list', role: 'listbox', 'aria-label': translate('settings.panelList') },
+                    panelsState.items.map(panel =>
+                      h(
+                        'button',
+                        {
+                          key: panel.id,
+                          type: 'button',
+                          role: 'option',
+                          'aria-selected': panelId === panel.id,
+                          className: 'wm-row' + (panelId === panel.id ? ' is-active' : ''),
+                          onClick: () => setPanelId(panel.id),
+                        },
+                        h('span', { className: 'wm-row-name' }, panel.label),
+                        h('span', { className: 'wm-row-desc' }, panel.id),
+                      ),
+                    ),
+                  ),
+          h(
+            'label',
+            { className: 'wm-field' },
+            h('span', { className: 'wm-field-label' }, translate('settings.panelManual')),
+            h('input', {
+              className: 'wm-input',
+              type: 'text',
+              value: panelId,
+              placeholder: 'image-workbench',
+              spellCheck: false,
+              autoComplete: 'off',
+              onChange: event => setPanelId(event.target.value),
+            }),
+            h('span', { className: 'wm-field-hint' }, translate('settings.panelManualHint')),
+          ),
+        )
+      } else if (type === 'shortcut') {
+        const modeRow = renderModeRow(
+          translate('settings.shortcutModeLabel'),
+          shortcutMode,
+          [
+            { value: 'dshShortcut', label: translate('settings.typeDshShortcut') },
+            { value: 'shortcut', label: translate('settings.typeShortcut') },
+          ],
+          value => {
+            setShortcutMode(value)
+            if (value !== 'shortcut') setRecording(false)
+          },
+        )
+        const dshBody = h(
+          'div',
+          { className: 'wm-dialog-stack' },
+          modeRow,
+          h('div', { className: 'wm-dialog-section-title' }, translate('settings.shortcutList')),
+          h('div', { className: 'wm-note' }, translate('settings.shortcutIntro')),
+          shortcutRows.length === 0
+            ? h('div', { className: 'wm-note is-warn' }, translate('settings.shortcutEmpty'))
+            : h(
+                'div',
+                { className: 'wm-dialog-picker' },
+                h('input', {
+                  className: 'wm-input',
+                  type: 'search',
+                  value: shortcutQuery,
+                  placeholder: translate('settings.shortcutSearch'),
+                  onChange: event => setShortcutQuery(event.target.value),
+                }),
+                dshShortcutId !== '' && selectedDshShortcut === undefined
+                  ? h('div', { className: 'wm-note is-warn' }, translate('settings.shortcutUnavailable'))
+                  : null,
+                h(
+                  'div',
+                  { className: 'wm-list', role: 'listbox', 'aria-label': translate('settings.shortcutList') },
+                  filteredShortcuts.map(entry =>
+                    h(
+                      'button',
+                      {
+                        key: entry.id,
+                        type: 'button',
+                        role: 'option',
+                        'aria-selected': dshShortcutId === entry.id,
+                        className: 'wm-row' + (dshShortcutId === entry.id ? ' is-active' : ''),
+                        onClick: () => setDshShortcutId(entry.id),
+                      },
+                      h(
+                        'span',
+                        { className: 'wm-row-name' },
+                        entry.label || entry.id,
+                        h('span', { className: 'wm-tag' }, shortcutKeyText(entry) || translate('settings.shortcutNone')),
+                      ),
+                      h('span', { className: 'wm-row-desc' }, entry.id),
+                    ),
+                  ),
+                  filteredShortcuts.length === 0
+                    ? h('div', { className: 'wm-empty' }, translate('settings.shortcutEmpty'))
+                    : null,
+                ),
+              ),
+        )
+        const customBody = h(
+          'div',
+          { className: 'wm-dialog-stack' },
+          modeRow,
+          h(
+            'div',
+            { className: 'wm-record-box' + (recording ? ' is-recording' : '') },
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'wm-record-value',
+                disabled: recording,
+                onClick: () => {
+                  if (recording) return
+                  setRecordError('')
+                  setRecording(true)
+                },
+              },
+              recording
+                ? h('span', { className: 'wm-record-placeholder' }, translate('settings.shortcutRecording'))
+                : keys
+                  ? h('code', { className: 'wm-kbd' }, formatShortcut(keys))
+                  : h('span', { className: 'wm-record-placeholder' }, translate('settings.shortcutRecordIdle')),
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'wm-btn' + (recording ? ' wm-btn-danger' : ''),
+                onClick: () => {
+                  if (recording) {
+                    setRecording(false)
+                    return
+                  }
+                  setRecordError('')
+                  setRecording(true)
+                },
+              },
+              recording
+                ? translate('settings.shortcutStop')
+                : keys
+                  ? translate('settings.shortcutRerecord')
+                  : translate('settings.shortcutRecord'),
+            ),
+            keys
+              ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'wm-btn wm-btn-ghost',
+                    onClick: () => {
+                      setKeys(null)
+                      setRecordError('')
+                    },
+                  },
+                  translate('settings.shortcutClear'),
+                )
+              : null,
+          ),
+          recordError ? h('div', { className: 'wm-note is-error' }, recordError) : null,
+          h('div', { className: 'wm-note is-warn' }, translate('settings.shortcutDanger')),
+          h('div', { className: 'wm-note' }, translate('settings.shortcutCustomNote')),
+          h('div', { className: 'wm-note' }, translate('settings.shortcutNote')),
+        )
+        body = shortcutMode === 'shortcut' ? customBody : dshBody
+      } else if (type === 'custom') {
+        body = h(
+          'div',
+          { className: 'wm-dialog-stack' },
+          h(
+            'label',
+            { className: 'wm-field' },
+            h('span', { className: 'wm-field-label' }, translate('settings.customLabel')),
+            h('textarea', {
+              className: 'wm-input wm-textarea',
+              value: text,
+              rows: 6,
+              placeholder: translate('settings.customPlaceholder'),
+              onChange: event => setText(event.target.value),
+            }),
+          ),
+          h('div', { className: 'wm-note' }, translate('settings.customNote')),
+        )
+      } else if (type === 'conversation') {
+        const isBack = conversationMode === NAV_BACK
+        const steps = historySteps(conversationMode)
+        body = h(
+          'div',
+          { className: 'wm-dialog-stack' },
+          renderModeRow(
+            translate('settings.conversationModeLabel'),
+            conversationMode,
+            [
+              { value: NAV_BACK, label: translate('settings.typePreviousConversation') },
+              { value: NAV_FORWARD, label: translate('settings.typeNextConversation') },
+            ],
+            setConversationMode,
+          ),
+          h('div', { className: 'wm-note' }, translate('settings.historyNote')),
+          h(
+            'div',
+            { className: 'wm-note' + (steps === 0 ? ' is-warn' : '') },
+            steps === 0
+              ? translate(isBack ? 'settings.historyNoPrevious' : 'settings.historyNoNext')
+              : translate(isBack ? 'settings.historyBackSteps' : 'settings.historyForwardSteps', { n: steps }),
+          ),
+        )
+      } else {
+        body = h('div', { className: 'wm-note' }, translate('settings.emptyHelp'))
+      }
+
+      return h(
+        DialogShell,
+        {
+          title: translate('settings.dialogTitle', { n: index + 1 }),
+          subtitle: inner
+            ? translate('settings.dialogSubtitleInner', { n: localIndex })
+            : translate('settings.dialogSubtitleOuter', { n: localIndex }),
+          onClose,
+          escapeDisabled: recording || menuOpen,
+          footer: [
+            h('button', { key: 'cancel', type: 'button', className: 'wm-btn', onClick: onClose }, translate('settings.cancel')),
+            h(
+              'button',
+              { key: 'save', type: 'button', className: 'wm-btn wm-btn-primary', disabled: !canSave, onClick: save },
+              translate('settings.save'),
+            ),
+          ],
+        },
+        // An empty cell stores no name; hide the field instead of silently
+        // discarding whatever the user typed here.
+        type === 'empty' ? null : h(
+          'label',
+          { className: 'wm-name-row' },
+          h('span', { className: 'wm-name-label' }, translate('settings.customName')),
+          h('input', {
+            className: 'wm-input',
+            type: 'text',
+            value: label,
+            maxLength: 80,
+            placeholder: translate('settings.cellNamePlaceholder'),
+            onChange: event => setLabel(event.target.value),
+          }),
+        ),
+        h(
+          'div',
+          { className: 'wm-type-grid', role: 'group', 'aria-label': translate('settings.chooseType') },
+          typeOptions.map(option =>
+            h(
+              'button',
+              {
+                key: option.value,
+                type: 'button',
+                'aria-pressed': type === option.value,
+                className: 'wm-type-card' + (type === option.value ? ' is-active' : ''),
+                onClick: () => pickType(option.value),
+              },
+              h('span', { className: 'wm-type-card-title' }, option.label),
+            ),
+          ),
+        ),
+        body,
+      )
+    }
+
+    function TriggerConfigDialog(props) {
+      const { config, onClose } = props
+      const updateTrigger = patch =>
+        updateConfig(current => ({ ...current, trigger: { ...current.trigger, ...patch } }))
+      return h(
+        DialogShell,
+        {
+          title: translate('settings.triggerDialogTitle'),
+          subtitle: translate('settings.triggerDialogSubtitle'),
+          onClose,
+          footer: h(
+            'button',
+            { type: 'button', className: 'wm-btn wm-btn-primary', onClick: onClose },
+            translate('settings.close'),
+          ),
+        },
+        h(
+          'div',
+          { className: 'wm-dialog-stack' },
+          h(
+            'div',
+            { className: 'wm-switch-row' },
+            h('span', { className: 'wm-switch-label' }, translate('settings.triggerEnabled')),
+            h(Switch, {
+              label: translate('settings.triggerEnabled'),
+              checked: config.trigger.enabled,
+              onChange: value => updateTrigger({ enabled: value }),
+            }),
+          ),
+          h(
+            'div',
+            { className: 'wm-number-grid' },
+            h(NumberField, {
+              label: translate('settings.dragDistance'),
+              hint: translate('settings.dragDistanceHint'),
+              value: config.trigger.dragThreshold,
+              min: 3,
+              max: 40,
+              onChange: value => updateTrigger({ dragThreshold: clamp(Math.round(numberOr(value, config.trigger.dragThreshold)), 3, 40) }),
+            }),
+            h(NumberField, {
+              label: translate('settings.deadZone'),
+              hint: translate('settings.deadZoneHint'),
+              value: config.trigger.deadZone,
+              min: 36,
+              max: 110,
+              onChange: value => updateTrigger({ deadZone: clamp(Math.round(numberOr(value, config.trigger.deadZone)), 36, 110) }),
+            }),
+            h(NumberField, {
+              label: translate('settings.wheelSize'),
+              hint: translate('settings.wheelSizeHint'),
+              value: config.trigger.size,
+              min: 280,
+              max: 560,
+              onChange: value => updateTrigger({ size: clamp(Math.round(numberOr(value, config.trigger.size)), 280, 560) }),
+            }),
+          ),
+          h(
+            'div',
+            { className: 'wm-actions' },
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'wm-btn',
+                onClick: () => updateTrigger({ ...DEFAULT_TRIGGER }),
+              },
+              translate('settings.resetTrigger'),
+            ),
+            h('span', { className: 'wm-field-hint' }, translate('settings.triggerEnabledHint')),
+          ),
+        ),
+      )
+    }
+
+    function WheelConfigPage(props) {
+      const config = useStore(runtime.config)
+      const saveState = useStore(runtime.save)
+      const sourceState = useStore(runtime.source)
+      const panelsState = useStore(runtime.panels)
+      const commandsState = useStore(runtime.commands)
+      useStore(runtime.localeTick)
+      useStore(runtime.shortcutCatalog)
+      const [active, setActive] = useState(0)
+      const [dialogIndex, setDialogIndex] = useState(null)
+      const [triggerOpen, setTriggerOpen] = useState(false)
+      const [clearArmed, setClearArmed] = useState(false)
+      const [helpOpen, setHelpOpen] = useState(false)
+      const stageRef = useRef(null)
+      const helpRef = useRef(null)
+      const stageWidth = useElementWidth(stageRef)
+      const sessionId = useCurrentSession(props.useSessions)
+
+      useEffect(() => {
+        runtime.closeSettings = props.close
+        refreshPanels()
+        return () => {
+          if (runtime.closeSettings === props.close) runtime.closeSettings = null
+        }
+      }, [props.close])
+
+      useEffect(() => {
+        if (typeof sessionId === 'string' && sessionId !== '') {
+          setSession(sessionId)
+          void ensureCommands(sessionId)
+        }
+      }, [sessionId])
+
+      useEffect(() => {
+        if (!clearArmed) return undefined
+        const timer = setTimeout(() => setClearArmed(false), 4000)
+        return () => clearTimeout(timer)
+      }, [clearArmed])
+
+      useEffect(() => {
+        if (!helpOpen) return undefined
+        const onPointerDown = event => {
+          if (helpRef.current && event.target instanceof Node && !helpRef.current.contains(event.target)) {
+            setHelpOpen(false)
+          }
+        }
+        const onKey = event => {
+          if (event.key === 'Escape') {
+            event.stopPropagation()
+            setHelpOpen(false)
+          }
+        }
+        document.addEventListener('pointerdown', onPointerDown, true)
+        window.addEventListener('keydown', onKey, true)
+        return () => {
+          document.removeEventListener('pointerdown', onPointerDown, true)
+          window.removeEventListener('keydown', onKey, true)
+        }
+      }, [helpOpen])
+
+      const saveText = (() => {
+        if (!runtime.configLoaded || sourceState.status === 'loading') return translate('settings.loading')
+        if (saveState.status === 'saving') return translate('settings.saving')
+        if (saveState.status === 'local') return translate('settings.localSave')
+        if (sourceState.status === 'local') return translate('settings.localSource')
+        if (saveState.status === 'saved') return translate('settings.saved')
+        return translate('settings.autoSave')
+      })()
+      const saveTone = saveState.status === 'local' || sourceState.status === 'local'
+        ? 'warn'
+        : saveState.status === 'saved'
+          ? 'ok'
+          : 'muted'
+      const wheelSize = Math.round(Math.max(320, Math.min(500, Math.round(stageWidth - 8) || 420)) / 2) * 2
+
+      function openCell(index) {
+        setActive(index)
+        setDialogIndex(index)
+      }
+
+      function saveCell(index, next) {
+        updateConfig(current => {
+          const cells = current.cells.slice()
+          cells[index] = normalizeCell(next)
+          return { ...current, cells }
+        })
+        setDialogIndex(null)
+      }
+
+      function swapCells(from, to) {
+        if (from === to) return
+        updateConfig(current => {
+          const cells = current.cells.slice()
+          const moved = cells[from]
+          cells[from] = cells[to] || emptyCell()
+          cells[to] = moved || emptyCell()
+          return { ...current, cells }
+        })
+        setActive(to)
+      }
+
+      function clearAll() {
+        if (!clearArmed) {
+          setClearArmed(true)
+          return
+        }
+        setClearArmed(false)
+        updateConfig(current => ({
+          ...current,
+          cells: Array.from({ length: CELL_COUNT }, emptyCell),
+          seededPanels: true,
+          seededCommands: true,
+        }))
+        setActive(0)
+      }
+
+      return h(
+        'div',
+        { className: 'wm-settings wm-config-page' },
+        h(
+          'div',
+          { className: 'wm-header' },
+          h('h2', { className: 'wm-title' }, translate('settings.title')),
+          h(
+            'div',
+            { className: 'wm-header-actions' },
+            h(
+              'div',
+              { className: 'wm-help', ref: helpRef },
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'wm-help-button',
+                  'aria-label': translate('settings.help'),
+                  'aria-expanded': helpOpen,
+                  onClick: () => setHelpOpen(current => !current),
+                },
+                '?',
+              ),
+              helpOpen
+                ? h(
+                    'div',
+                    { className: 'wm-help-bubble', role: 'dialog', 'aria-label': translate('settings.help') },
+                    h('p', null, translate('settings.configSubtitle')),
+                    h('p', null, translate('settings.doubleClickHint')),
+                    h('p', null, translate('settings.dragSwapHint')),
+                  )
+                : null,
+            ),
+            h('div', { className: 'wm-status is-' + saveTone, role: 'status', 'aria-live': 'polite' },
+              h('span', { className: 'wm-status-dot' }),
+              saveText,
+            ),
+          ),
+        ),
+        h(
+          'div',
+          { className: 'wm-config-bar' },
+          h(
+            'div',
+            { className: 'wm-config-actions' },
+            h(
+              'button',
+              { type: 'button', className: 'wm-btn wm-btn-ghost', onClick: () => setTriggerOpen(true) },
+              translate('settings.triggerSettings'),
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'wm-btn' + (clearArmed ? ' wm-btn-danger' : ' wm-btn-ghost'),
+                onClick: clearAll,
+              },
+              clearArmed ? translate('settings.clearAllConfirm') : translate('settings.clearAll'),
+            ),
+          ),
+        ),
+        h(
+          'div',
+          { className: 'wm-stage', ref: stageRef },
+          h(WheelSurface, {
+            size: wheelSize,
+            deadZone: config.trigger.deadZone,
+            cells: config.cells,
+            selected: active,
+            interactive: true,
+            onSelect: setActive,
+            onOpenCell: openCell,
+            onSwap: swapCells,
+          }),
+        ),
+        dialogIndex !== null
+          ? h(CellConfigDialog, {
+              index: dialogIndex,
+              cell: config.cells[dialogIndex] || emptyCell(),
+              panelsState,
+              commandsState,
+              onClose: () => setDialogIndex(null),
+              onSave: next => saveCell(dialogIndex, next),
+            })
+          : null,
+        triggerOpen
+          ? h(TriggerConfigDialog, {
+              config,
+              onClose: () => setTriggerOpen(false),
+            })
+          : null,
+      )
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Styles                                                             */
+    /* ------------------------------------------------------------------ */
+
+    const CSS = String.raw`
+      /* ---------------------------------------------------------------- */
+      /* Tokens: UI Moments' monochrome scale, bound to the Harness theme  */
+      /* ---------------------------------------------------------------- */
+      .wm-settings, .wm-wheel-layer, .wm-dialog-layer {
+        --wm-ink: var(--dsw-alias-label-primary);
+        --wm-muted: var(--dsw-alias-label-secondary);
+        --wm-page: var(--dsw-alias-bg-base);
+        --wm-surface: var(--dsw-alias-bg-layer-1);
+        --wm-raised: var(--dsw-alias-bg-layer-2);
+        --wm-panel: var(--dsw-alias-bg-layer-2);
+        --wm-mask: rgb(0 0 0 / .52);
+        --wm-accent: var(--dsw-alias-brand-primary);
+        --wm-card: var(--dsw-alias-bg-layer-1);
+        /* UI Moments derives its whole neutral scale from the ink colour, which
+           keeps light and dark on the same 9 / 14 / 20 percent hairlines. */
+        --wm-line: color-mix(in srgb, var(--wm-ink) 9%, transparent);
+        --wm-hair: color-mix(in srgb, var(--wm-ink) 14%, transparent);
+        --wm-rail: color-mix(in srgb, var(--wm-ink) 20%, transparent);
+        --wm-soft: color-mix(in srgb, var(--wm-ink) 7%, transparent);
+        --wm-soft-2: color-mix(in srgb, var(--wm-ink) 12%, transparent);
+        --wm-soft-3: color-mix(in srgb, var(--wm-ink) 22%, transparent);
+        --wm-well: color-mix(in srgb, var(--wm-ink) 4%, transparent);
+        --wm-mono: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace;
+        --wm-ease: cubic-bezier(.16, 1, .3, 1);
+        --wm-spring: cubic-bezier(.3, 1.45, .5, 1);
+        --wm-fast: .18s;
+        --wm-shadow: 0 1px 2px rgb(0 0 0 / .4), 0 10px 28px rgb(0 0 0 / .3);
+        --wm-shadow-lg: 0 1px 2px rgb(0 0 0 / .35), 0 28px 64px rgb(0 0 0 / .45);
+      }
+      .wm-settings, .wm-dialog, .wm-wheel-surface, .wm-toast, .wm-help-bubble {
+        font-family: inherit;
+        -webkit-font-smoothing: antialiased;
+        font-synthesis: none;
+      }
+
+      /* ---------------------------------------------------------------- */
+      /* Wheel overlay                                                     */
+      /* ---------------------------------------------------------------- */
+      html.${OPEN_CLASS}, html.${OPEN_CLASS} * { cursor: crosshair !important; user-select: none !important; }
+      .wm-wheel-layer { position: fixed; inset: 0; pointer-events: none; z-index: 2147483000; }
+      .wm-scrim { position: fixed; inset: 0; background: var(--wm-mask); animation: wm-fade-in 160ms var(--wm-ease); }
+      .wm-wheel-position { position: fixed; pointer-events: none; animation: wm-wheel-in 180ms var(--wm-ease); }
+      .wm-wheel-surface { position: relative; pointer-events: none; user-select: none; }
+      .wm-wheel-surface svg { display: block; overflow: visible; shape-rendering: geometricPrecision; }
+      .wm-separators, .wm-cell-group { pointer-events: none; }
+      .wm-disc { fill: color-mix(in srgb, var(--wm-ink) 7%, var(--wm-surface)); }
+      .wm-separator { fill: none; stroke: var(--wm-hair); stroke-width: 1; stroke-linecap: butt; }
+      .wm-split { fill: none; stroke: var(--wm-hair); stroke-width: 1; }
+      .wm-rim { fill: none; stroke: var(--wm-rail); stroke-width: 1; }
+      .wm-hub-fill { fill: color-mix(in srgb, var(--wm-ink) 3%, var(--wm-surface)); }
+      .wm-hub-ring { fill: none; stroke: var(--wm-rail); stroke-width: 1; transition: stroke var(--wm-fast) var(--wm-ease); }
+      .wm-hub-ring.is-active { stroke: var(--wm-accent); }
+      .wm-sector { pointer-events: none; }
+      .wm-sector-shape { fill: transparent; stroke: none; transition: fill 120ms var(--wm-ease), stroke 120ms var(--wm-ease); }
+      .wm-sector-hit { fill: transparent; stroke: none; }
+      .wm-sector.is-interactive .wm-sector-hit { pointer-events: all; cursor: pointer; }
+      .wm-sector.is-empty .wm-sector-shape { fill: color-mix(in srgb, var(--wm-ink) 2%, transparent); }
+      .wm-sector.is-selected .wm-sector-shape { fill: var(--wm-soft-3); stroke: var(--wm-accent); stroke-width: 1; }
+      .wm-sector.is-interactive:not(.is-selected):hover .wm-sector-shape { fill: color-mix(in srgb, var(--wm-ink) 10%, transparent); }
+      .wm-sector.is-interactive:focus { outline: none; }
+      .wm-sector.is-interactive:focus-visible .wm-sector-shape { stroke: var(--wm-accent); stroke-width: 2; }
+      .wm-sector.is-interactive.is-draggable .wm-sector-hit { cursor: grab; }
+      .wm-sector.is-drag-source .wm-sector-shape { opacity: .3; stroke: var(--wm-rail); stroke-dasharray: 4 3; }
+      .wm-sector.is-drag-source .wm-cell-text { opacity: .45; }
+      .wm-sector.is-drop-target .wm-sector-shape { fill: var(--wm-soft-2); stroke: var(--wm-accent); stroke-width: 2; }
+      .wm-sector.is-drop-target .wm-cell-text { fill: var(--wm-ink); font-weight: 650; }
+      .wm-wheel-surface.is-dragging { cursor: grabbing; }
+      html.wm-dragging, html.wm-dragging * { cursor: grabbing !important; user-select: none !important; }
+      .wm-drag-chip { position: absolute; z-index: 5; display: inline-flex; align-items: center; gap: 7px; max-width: min(280px, 72vw); padding: 7px 12px; border: 1px solid var(--wm-rail); border-radius: 999px; background: var(--wm-panel); color: var(--wm-ink); box-shadow: var(--wm-shadow); font-size: 12px; line-height: 1.35; pointer-events: none; white-space: nowrap; transform: translate(-50%, -50%); }
+      .wm-drag-chip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 650; }
+      .wm-drag-chip-hint { flex: none; color: var(--wm-muted); font-size: 11px; font-weight: 500; }
+      .wm-cell-text { fill: var(--wm-muted); text-anchor: middle; font-family: inherit; font-weight: 550; letter-spacing: 0; }
+      .wm-cell-text.is-selected { fill: var(--wm-ink); font-weight: 650; }
+      .wm-sector.is-empty:not(.is-selected) .wm-cell-text { opacity: .5; }
+
+      /* ---------------------------------------------------------------- */
+      /* Wheel hub                                                         */
+      /* ---------------------------------------------------------------- */
+      .wm-center { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 8px; box-sizing: border-box; overflow: hidden; text-align: center; pointer-events: none; }
+      .wm-center-kind { color: var(--wm-muted); font-size: 9px; line-height: 1.2; font-weight: 500; letter-spacing: .12em; text-transform: uppercase; }
+      .wm-center-title { color: var(--wm-ink); font-size: 12px; line-height: 1.3; font-weight: 650; max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; word-break: break-word; overflow-wrap: anywhere; }
+      .wm-center-sub { color: var(--wm-muted); font-size: 10px; line-height: 1.3; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .wm-center-hint { color: var(--wm-muted); font-size: 10px; line-height: 1.4; font-weight: 550; max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+
+      /* ---------------------------------------------------------------- */
+      /* Toast                                                             */
+      /* ---------------------------------------------------------------- */
+      .wm-toast { position: fixed; left: 50%; bottom: clamp(150px, 24vh, 236px); transform: translateX(-50%); z-index: 2147483600; display: flex; align-items: center; gap: 9px; max-width: min(520px, calc(100vw - 32px)); box-sizing: border-box; padding: 10px 18px; border-radius: 999px; background: var(--wm-ink); color: var(--wm-page); box-shadow: var(--wm-shadow); font-size: 12.5px; line-height: 1.5; pointer-events: none; animation: wm-toast-in 220ms var(--wm-spring); }
+      .wm-toast-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: currentColor; opacity: .55; }
+      .wm-toast.is-success .wm-toast-dot { background: var(--dsw-alias-state-success-primary); opacity: 1; }
+      .wm-toast.is-error .wm-toast-dot { background: var(--dsw-alias-state-error-primary); opacity: 1; }
+      .wm-toast.is-info .wm-toast-dot { background: var(--dsw-alias-state-idle-primary); opacity: 1; }
+      .wm-toast-text { overflow-wrap: anywhere; }
+
+      /* ---------------------------------------------------------------- */
+      /* Settings page                                                     */
+      /* ---------------------------------------------------------------- */
+      .wm-settings { display: flex; flex-direction: column; gap: 20px; padding: 2px 0 40px; color: var(--wm-ink); font-size: 13px; line-height: 1.6; }
+      .wm-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
+      .wm-header-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+      .wm-title { margin: 0; font-size: 21px; line-height: 1.2; font-weight: 650; letter-spacing: -.01em; }
+      .wm-status { display: inline-flex; align-items: center; gap: 7px; flex: none; margin-top: 3px; padding: 5px 11px; border: 1px solid var(--wm-line); border-radius: 999px; color: var(--wm-muted); font-size: 11px; white-space: nowrap; transition: color var(--wm-fast) var(--wm-ease); }
+      .wm-status-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--dsw-alias-state-idle-primary); }
+      .wm-status.is-ok .wm-status-dot { background: var(--dsw-alias-state-success-primary); }
+      .wm-status.is-ok { color: var(--wm-ink); border-color: var(--wm-rail); }
+      .wm-status.is-warn { color: var(--dsw-alias-state-warn-primary); border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 40%, transparent); }
+      .wm-status.is-warn .wm-status-dot { background: var(--dsw-alias-state-warn-primary); }
+      .wm-status.is-muted { color: var(--wm-muted); }
+
+      .wm-list { display: flex; flex-direction: column; gap: 2px; max-height: 288px; overflow: auto; padding: 5px; border: 1px solid var(--wm-line); border-radius: 14px; background: var(--wm-well); scrollbar-width: thin; }
+      .wm-row { appearance: none; width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; border: 0; border-radius: 9px; background: transparent; color: inherit; font: inherit; padding: 8px 10px; cursor: pointer; transition: background var(--wm-fast) var(--wm-ease); }
+      .wm-row:hover { background: var(--wm-soft); }
+      .wm-row.is-active { background: var(--wm-soft-2); }
+      .wm-row:focus-visible { outline: 2px solid var(--wm-accent); outline-offset: -2px; }
+      .wm-row-name { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 12.5px; font-weight: 600; line-height: 1.4; }
+      .wm-row-desc { color: var(--wm-muted); font-size: 11.5px; line-height: 1.45; overflow-wrap: anywhere; }
+      .wm-code { font-family: var(--wm-mono); font-size: 12px; }
+      .wm-tag { flex: none; padding: 1px 7px; border: 1px solid var(--wm-line); border-radius: 999px; color: var(--wm-muted); font-size: 10px; font-weight: 500; line-height: 1.6; }
+      .wm-empty { padding: 12px 8px; color: var(--wm-muted); font-size: 11.5px; text-align: center; }
+
+      .wm-field { display: flex; flex-direction: column; gap: 6px; }
+      .wm-field-label { color: var(--wm-ink); font-size: 12px; font-weight: 600; }
+      .wm-field-hint { color: var(--wm-muted); font-size: 11.5px; line-height: 1.55; }
+      .wm-input { width: 100%; box-sizing: border-box; appearance: none; border: 1px solid var(--wm-line); border-radius: 10px; background: var(--wm-well); color: var(--wm-ink); font: inherit; font-size: 12.5px; line-height: 1.4; padding: 8px 11px; outline: none; transition: border-color var(--wm-fast) var(--wm-ease), box-shadow var(--wm-fast) var(--wm-ease); }
+      .wm-input:hover { border-color: var(--wm-rail); }
+      .wm-input:focus { border-color: var(--wm-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--wm-accent) 20%, transparent); }
+      .wm-input::placeholder { color: var(--wm-muted); opacity: .75; }
+      .wm-textarea { min-height: 128px; resize: vertical; font-family: var(--wm-mono); font-size: 12px; line-height: 1.6; }
+
+      .wm-note { border: 1px solid var(--wm-line); border-radius: 12px; background: var(--wm-soft); color: var(--wm-muted); font-size: 11.5px; line-height: 1.6; padding: 10px 12px; }
+      .wm-note.is-error { border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 42%, transparent); background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 8%, transparent); color: var(--dsw-alias-state-error-primary); }
+      .wm-note.is-warn { border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 42%, transparent); background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 8%, transparent); color: var(--dsw-alias-state-warn-primary); }
+
+      .wm-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 2px; }
+      .wm-btn { appearance: none; border: 1px solid var(--wm-line); border-radius: 999px; background: transparent; color: var(--wm-ink); font: inherit; font-size: 12px; font-weight: 550; line-height: 1.35; padding: 7px 14px; cursor: pointer; transition: background var(--wm-fast) var(--wm-ease), border-color var(--wm-fast) var(--wm-ease), color var(--wm-fast) var(--wm-ease), opacity 80ms linear; }
+      .wm-btn:not(:disabled):hover { background: var(--wm-soft); border-color: var(--wm-rail); }
+      .wm-btn:disabled { opacity: .45; cursor: not-allowed; }
+      .wm-btn:focus-visible { outline: 2px solid var(--wm-accent); outline-offset: 2px; }
+      .wm-btn-ghost { border-color: transparent; color: var(--wm-muted); }
+      .wm-btn-ghost:not(:disabled):hover { border-color: var(--wm-line); background: var(--wm-soft); color: var(--wm-ink); }
+      .wm-btn-danger { border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 50%, transparent); background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent); color: var(--dsw-alias-state-error-primary); }
+      .wm-btn-primary { border-color: var(--wm-ink); background: var(--wm-ink); color: var(--wm-page); }
+      .wm-btn-primary:not(:disabled):hover { border-color: var(--wm-ink); background: var(--wm-ink); color: var(--wm-page); opacity: .88; }
+      .wm-btn:not(:disabled):active,
+      .wm-btn-primary:not(:disabled):active,
+      .wm-btn-ghost:not(:disabled):active,
+      .wm-type-card:active,
+      .wm-row:active,
+      .wm-help-button:active,
+      .wm-dialog-close:active { opacity: .72; }
+      .wm-type-card:not(:disabled):not(.is-active):active { background: var(--wm-soft-2); }
+
+      .wm-switch-row { display: flex; align-items: center; gap: 9px; flex: none; }
+      .wm-switch-label { color: var(--wm-muted); font-size: 11.5px; }
+      .wm-switch { appearance: none; flex: none; border: 0; background: transparent; padding: 0; cursor: pointer; border-radius: 999px; }
+      .wm-switch-track { display: block; position: relative; width: 36px; height: 21px; border-radius: 999px; background: var(--wm-raised); border: 1px solid var(--wm-line); transition: background var(--wm-fast) var(--wm-ease), border-color var(--wm-fast) var(--wm-ease); }
+      .wm-switch-thumb { position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%; background: var(--wm-muted); transition: transform var(--wm-fast) var(--wm-ease), background var(--wm-fast) var(--wm-ease); }
+      .wm-switch.is-on .wm-switch-track { background: var(--wm-ink); border-color: var(--wm-ink); }
+      .wm-switch.is-on .wm-switch-thumb { transform: translateX(15px); background: var(--wm-page); }
+      .wm-switch:focus-visible { outline: 2px solid var(--wm-accent); outline-offset: 3px; }
+
+      .wm-name-row { display: flex; align-items: center; gap: 12px; }
+      .wm-name-label { flex: none; color: var(--wm-muted); font-size: 12px; font-weight: 600; }
+      .wm-name-row .wm-input { flex: 1 1 auto; min-width: 0; }
+      .wm-mode-row { display: flex; align-items: center; gap: 12px; }
+      .wm-mode-label { flex: none; color: var(--wm-muted); font-size: 12px; font-weight: 600; }
+      .wm-select-menu { position: relative; flex: 0 0 auto; width: 200px; max-width: 100%; }
+      .wm-select-trigger { appearance: none; width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; box-sizing: border-box; border: 1px solid var(--wm-line); border-radius: 10px; background: var(--wm-well); color: var(--wm-ink); font: inherit; font-size: 12.5px; line-height: 1.4; padding: 8px 11px; text-align: left; cursor: pointer; transition: border-color var(--wm-fast) var(--wm-ease), box-shadow var(--wm-fast) var(--wm-ease); }
+      .wm-select-trigger:hover, .wm-select-menu.is-open .wm-select-trigger { border-color: var(--wm-rail); }
+      .wm-select-trigger:focus-visible { outline: 2px solid var(--wm-accent); outline-offset: 2px; }
+      .wm-select-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .wm-select-caret { flex: none; width: 0; height: 0; border-left: 3.5px solid transparent; border-right: 3.5px solid transparent; border-top: 4.5px solid var(--wm-muted); transition: transform var(--wm-fast) var(--wm-ease); }
+      .wm-select-menu.is-open .wm-select-caret { transform: rotate(180deg); }
+      .wm-select-popup { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; right: 0; display: flex; flex-direction: column; gap: 2px; padding: 5px; border: 1px solid var(--wm-line); border-radius: 12px; background: var(--wm-panel); box-shadow: var(--wm-shadow); animation: wm-fade-in 120ms var(--wm-ease); }
+      .wm-select-option { appearance: none; width: 100%; border: 0; border-radius: 8px; background: transparent; color: var(--wm-muted); font: inherit; font-size: 12.5px; line-height: 1.4; padding: 8px 10px; text-align: left; cursor: pointer; }
+      .wm-select-option.is-active { background: var(--wm-soft); color: var(--wm-ink); }
+      .wm-select-option.is-selected { color: var(--wm-ink); font-weight: 650; }
+      .wm-select-option.is-selected.is-active { background: var(--wm-soft-2); }
+      .wm-select-option:focus-visible { outline: 2px solid var(--wm-accent); outline-offset: -2px; }
+      .wm-number-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+      .wm-config-page { gap: 12px; padding-bottom: 24px; }
+      .wm-config-bar { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex-wrap: wrap; }
+      .wm-config-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+      .wm-stage { width: 100%; display: flex; justify-content: center; align-items: center; padding: 12px; box-sizing: border-box; border: 1px solid var(--wm-line); border-radius: 22px; background: color-mix(in srgb, var(--wm-ink) 2%, var(--wm-card)); }
+
+      .wm-help { position: relative; display: flex; }
+      .wm-help-button { appearance: none; width: 24px; height: 24px; border: 1px solid var(--wm-line); border-radius: 999px; background: transparent; color: var(--wm-muted); font: inherit; font-size: 12px; font-weight: 600; line-height: 1; cursor: pointer; transition: color var(--wm-fast) var(--wm-ease), border-color var(--wm-fast) var(--wm-ease); }
+      .wm-help-button:hover, .wm-help-button[aria-expanded="true"] { border-color: var(--wm-rail); color: var(--wm-ink); }
+      .wm-help-button:focus-visible { outline: 2px solid var(--wm-accent); outline-offset: 3px; }
+      .wm-help-bubble { position: absolute; top: calc(100% + 10px); right: 0; z-index: 60; width: min(360px, calc(100vw - 40px)); display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 1px solid var(--wm-line); border-radius: 14px; background: var(--wm-panel); color: var(--wm-muted); box-shadow: var(--wm-shadow); font-size: 12px; line-height: 1.65; animation: wm-fade-in 140ms var(--wm-ease); }
+      .wm-help-bubble p { margin: 0; }
+
+      /* ---------------------------------------------------------------- */
+      /* Dialogs                                                           */
+      /* ---------------------------------------------------------------- */
+      .wm-dialog-layer { position: fixed; inset: 0; z-index: 2147483400; display: flex; align-items: center; justify-content: center; padding: 24px; }
+      .wm-dialog-scrim { position: absolute; inset: 0; background: var(--wm-mask); animation: wm-fade-in 160ms var(--wm-ease); }
+      .wm-dialog { position: relative; width: min(620px, calc(100vw - 32px)); max-height: min(86vh, 800px); display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--wm-line); border-radius: 20px; background: var(--wm-panel); box-shadow: var(--wm-shadow-lg); animation: wm-dialog-in 220ms var(--wm-ease); }
+      .wm-dialog-head { position: relative; z-index: 2; flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 20px 14px; border-bottom: 1px solid var(--wm-line); }
+      .wm-dialog-head-copy { min-width: 0; }
+      .wm-dialog-title { color: var(--wm-ink); font-size: 15px; font-weight: 650; line-height: 1.35; }
+      .wm-dialog-sub { margin-top: 4px; color: var(--wm-muted); font-size: 11.5px; line-height: 1.5; }
+      .wm-dialog-close { appearance: none; flex: none; width: 28px; height: 28px; border: 1px solid var(--wm-line); border-radius: 999px; background: transparent; color: var(--wm-muted); font: inherit; font-size: 16px; line-height: 1; cursor: pointer; transition: color var(--wm-fast) var(--wm-ease), border-color var(--wm-fast) var(--wm-ease), background var(--wm-fast) var(--wm-ease); }
+      .wm-dialog-close:hover { border-color: var(--wm-rail); background: var(--wm-soft); color: var(--wm-ink); }
+      .wm-dialog-close:focus-visible { outline: 2px solid var(--wm-accent); outline-offset: 2px; }
+      .wm-dialog-body { position: relative; z-index: 1; flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 16px; padding: 18px 20px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-gutter: stable; }
+      .wm-dialog-foot { position: relative; z-index: 3; flex: none; display: flex; justify-content: flex-end; gap: 10px; padding: 14px 20px; border-top: 1px solid var(--wm-line); }
+      .wm-dialog-stack { display: flex; flex-direction: column; gap: 14px; }
+      .wm-dialog-section-title { color: var(--wm-ink); font-size: 12.5px; font-weight: 600; }
+      .wm-dialog-picker { display: flex; flex-direction: column; gap: 8px; }
+      .wm-dialog .wm-list { max-height: 244px; }
+      .wm-type-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+      .wm-type-card { appearance: none; min-height: 40px; display: grid; place-items: center; border: 1px solid var(--wm-line); border-radius: 999px; background: transparent; color: var(--wm-muted); font: inherit; font-size: 12px; font-weight: 550; padding: 9px 8px; cursor: pointer; text-align: center; transition: color var(--wm-fast) var(--wm-ease), border-color var(--wm-fast) var(--wm-ease), background var(--wm-fast) var(--wm-ease); }
+      .wm-type-card:hover { border-color: var(--wm-rail); color: var(--wm-ink); }
+      .wm-type-card.is-active { border-color: var(--wm-ink); background: var(--wm-ink); color: var(--wm-page); }
+      .wm-type-card:focus-visible { outline: 2px solid var(--wm-accent); outline-offset: 2px; }
+      .wm-type-card-title { line-height: 1.3; }
+      .wm-record-box { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 14px; border: 1px solid var(--wm-rail); border-radius: 14px; background: var(--wm-soft); transition: border-color var(--wm-fast) var(--wm-ease), background var(--wm-fast) var(--wm-ease); }
+      .wm-record-box.is-recording { border-style: solid; border-color: var(--wm-accent); background: color-mix(in srgb, var(--wm-accent) 10%, transparent); animation: wm-record-pulse 1.5s ease-in-out infinite; }
+      .wm-record-value { flex: 1 1 180px; min-height: 26px; display: flex; align-items: center; appearance: none; border: 0; border-radius: 7px; background: transparent; color: inherit; font: inherit; text-align: left; padding: 0; cursor: pointer; }
+      .wm-record-value:hover { color: var(--wm-ink); }
+      .wm-record-value:disabled { cursor: default; }
+      .wm-record-value:focus-visible { outline: 2px solid var(--wm-accent); outline-offset: 3px; }
+      .wm-record-placeholder { color: var(--wm-muted); font-size: 11.5px; }
+      .wm-record-box.is-recording .wm-record-placeholder { color: var(--wm-ink); }
+      .wm-kbd { display: inline-flex; align-items: center; padding: 4px 9px; border: 1px solid var(--wm-rail); border-bottom-width: 2px; border-radius: 7px; background: var(--wm-well); color: var(--wm-ink); font-family: var(--wm-mono); font-size: 12px; }
+
+      /* ---------------------------------------------------------------- */
+      /* Motion                                                            */
+      /* ---------------------------------------------------------------- */
+      @keyframes wm-dialog-in { from { opacity: 0; translate: 0 12px; } }
+      @keyframes wm-wheel-in { from { opacity: 0; translate: 0 6px; } }
+      @keyframes wm-fade-in { from { opacity: 0; } }
+      @keyframes wm-toast-in { from { opacity: 0; translate: 0 6px; } }
+      @keyframes wm-record-pulse { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--wm-accent) 16%, transparent); } }
+
+      @media (max-width: 640px) {
+        .wm-header { flex-direction: column; }
+        .wm-number-grid { grid-template-columns: minmax(0, 1fr); }
+        .wm-type-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .wm-dialog-layer { padding: 12px; }
+        .wm-name-row, .wm-mode-row { flex-direction: column; align-items: stretch; }
+        .wm-select-menu { width: 100%; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .wm-scrim, .wm-wheel-position, .wm-toast, .wm-dialog, .wm-dialog-scrim, .wm-help-bubble, .wm-record-box.is-recording, .wm-select-popup { animation: none !important; }
+        .wm-sector-shape,
+        .wm-btn,
+        .wm-input,
+        .wm-row,
+        .wm-type-card,
+        .wm-select-trigger,
+        .wm-select-caret,
+        .wm-select-option,
+        .wm-switch-track,
+        .wm-switch-thumb { transition: none !important; }
+      }
+    `
+
+    /* ------------------------------------------------------------------ */
+    /* Host/client entry                                                  */
+    /* ------------------------------------------------------------------ */
+
+    function apply(ctx) {
+      runtime.ctx = ctx
+      runtime.disposed = false
+      runtime.lang = langOf(ctx)
+      try {
+        const slots = ctx.get('slots')
+        reportDiag('apply', {
+          version: VERSION,
+          entriesOfSlot: slots ? typeof slots.entriesOfSlot : 'missing',
+          entries: slots ? typeof slots.entries : 'missing',
+          subscribe: slots ? typeof slots.subscribe : 'missing',
+          locale: runtime.lang,
+        })
+      } catch {
+        // Diagnostics only.
+      }
+
+      ctx.effect(() => {
+        const disposers = []
+        try {
+          disposers.push(ctx.locale.register(NS, 'en', EN))
+          disposers.push(ctx.locale.register(NS, 'zh', ZH))
+        } catch {
+          // The local dictionaries still localize the wheel.
+        }
+        try {
+          runtime.t = ctx.locale.bind(NS)
+        } catch {
+          runtime.t = null
+        }
+        try {
+          disposers.push(ctx.locale.subscribe(() => {
+            runtime.lang = langOf(ctx)
+            runtime.localeTick.set(runtime.localeTick.get() + 1)
+          }))
+        } catch {
+          // Locale is optional; the wheel falls back to its local copy.
+        }
+        return () => {
+          for (const dispose of disposers) {
+            try {
+              if (typeof dispose === 'function') dispose()
+            } catch {
+              // ignore
+            }
+          }
+        }
+      }, 'wheel-menu: locale')
+
+      ctx.effect(() => {
+        const style = document.createElement('style')
+        style.id = 'dsh-wheel-menu-styles'
+        style.textContent = CSS
+        document.head.appendChild(style)
+        return () => {
+          try {
+            style.remove()
+          } catch {
+            // ignore
+          }
+        }
+      }, 'wheel-menu: styles')
+
+      ctx.effect(() => {
+        let off = null
+        let shortcuts
+        try {
+          shortcuts = ctx.get('shortcuts')
+        } catch {
+          shortcuts = undefined
+        }
+        runtime.shortcuts = shortcuts || null
+        if (!shortcuts || !shortcuts.catalog || typeof shortcuts.catalog.getSnapshot !== 'function') {
+          runtime.shortcutCatalog.set([])
+          reportDiag('shortcuts', { service: 'missing' })
+          return () => {
+            runtime.shortcuts = null
+          }
+        }
+        const publish = () => {
+          try {
+            const rows = shortcuts.catalog.getSnapshot()
+            runtime.shortcutCatalog.set(Array.isArray(rows) ? rows : [])
+          } catch {
+            // Keep the previous catalog on a transient read failure.
+          }
+        }
+        publish()
+        try {
+          if (typeof shortcuts.catalog.subscribe === 'function') off = shortcuts.catalog.subscribe(publish)
+        } catch {
+          // The wheel still works with the initial snapshot.
+        }
+        const rows = runtime.shortcutCatalog.get()
+        reportDiag('shortcuts', {
+          service: 'present',
+          count: rows.length,
+          registryInvoke: Boolean(shortcuts.registry && typeof shortcuts.registry.invoke === 'function'),
+        })
+        return () => {
+          try {
+            if (typeof off === 'function') off()
+          } catch {
+            // ignore
+          }
+          runtime.shortcuts = null
+          runtime.shortcutCatalog.set([])
+        }
+      }, 'wheel-menu: shortcut catalog')
+
+      ctx.effect(() => {
+        const slots = ctx.get('slots')
+        const disposers = []
+        if (slots && typeof slots.subscribe === 'function') {
+          for (const key of ['sidebar.panellist', 'main']) {
+            try {
+              disposers.push(slots.subscribe(key, () => refreshPanels()))
+            } catch {
+              // Live updates are best effort; opening the settings page re-reads them.
+            }
+          }
+        }
+        return () => {
+          for (const dispose of disposers) {
+            try {
+              dispose()
+            } catch {
+              // ignore
+            }
+          }
+        }
+      }, 'wheel-menu: panel catalog')
+
+      ctx.effect(() => () => {
+        runtime.disposed = true
+        runtime.closeSettings = null
+        if (runtime.saveTimer !== null) {
+          clearTimeout(runtime.saveTimer)
+          runtime.saveTimer = null
+        }
+        if (runtime.saveRetryTimer !== null) {
+          clearTimeout(runtime.saveRetryTimer)
+          runtime.saveRetryTimer = null
+        }
+        if (runtime.toastTimer !== null) {
+          clearTimeout(runtime.toastTimer)
+          runtime.toastTimer = null
+        }
+        try {
+          document.documentElement.classList.remove(OPEN_CLASS)
+        } catch {
+          // ignore
+        }
+      }, 'wheel-menu: teardown')
+
+      ctx.slots.inject('shell.overlay', () =>
+        ctx.slots.register(
+          {
+            name: 'shell.overlay',
+            id: 'wheel-menu',
+            order: 60,
+          },
+          WheelOverlay,
+        ),
+      )
+
+      ctx.slots.inject('settings.section', () =>
+        ctx.slots.register(
+          {
+            name: 'settings.section',
+            id: 'wheel-menu',
+            order: 25,
+            label: () => translate('settings.nav'),
+          },
+          WheelConfigPage,
+        ),
+      )
+
+      refreshPanels()
+      void loadConfig()
+    }
+
+    return {
+      name: 'dsh-wheel-menu-client',
+      inject: ['slots', 'locale', 'remote', 'remote.commands', 'shortcuts'],
+      apply,
+    }
+  },
+})
+
+
+
+
+

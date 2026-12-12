@@ -1,0 +1,8 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Two-ring wheel menu">
+  <circle cx="18" cy="18" r="14" stroke="#7C88A8" stroke-width="2" stroke-dasharray="6.8 4.2" stroke-linecap="round"/>
+  <circle cx="18" cy="18" r="8" stroke="#7C88A8" stroke-width="2" stroke-linecap="round" opacity="0.75"/>
+  <path d="M18 4A14 14 0 0 1 30.12 11L23.05 15.13A6 6 0 0 0 18 12V4Z" fill="#6777F0"/>
+  <path d="M18 12V4A14 14 0 0 0 5.88 11L12.95 15.13A6 6 0 0 1 18 12Z" fill="#6777F0" opacity="0.45"/>
+  <circle cx="18" cy="18" r="3" fill="#F0B35E"/>
+  <circle cx="18" cy="18" r="1.15" fill="#29304A"/>
+</svg>

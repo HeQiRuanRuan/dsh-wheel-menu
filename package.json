@@ -1,0 +1,50 @@
+{
+  "name": "dsh-wheel-menu",
+  "version": "1.1.2",
+  "type": "module",
+  "description": "Wheel menu for the DeepSeek Harness Web GUI: a two-ring radial menu whose 24 cells fill DSH commands, open plugin pages, run DSH or custom shortcuts, switch between recent conversations, or fill custom commands.",
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "dsh-plugin",
+    "dsh-bundle",
+    "wheel-menu",
+    "radial-menu",
+    "shortcuts"
+  ],
+  "author": "HeQiRuanRuan",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HeQiRuanRuan/dsh-wheel-menu.git"
+  },
+  "homepage": "https://github.com/HeQiRuanRuan/dsh-wheel-menu#readme",
+  "bugs": {
+    "url": "https://github.com/HeQiRuanRuan/dsh-wheel-menu/issues"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "assets",
+    "README.md",
+    "README.zh-CN.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  }
+}
