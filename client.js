@@ -18,7 +18,7 @@ window.__ModuleLoader__.load({
     const API = '/dsh-wheel-menu/state'
     const STORAGE_KEY = 'dsh.wheel-menu.config.v1'
     const OPEN_CLASS = 'dsh-wheel-menu-open'
-    const VERSION = '1.1.2'
+    const VERSION = '1.1.3'
     const CELL_COUNT = 24
     const INNER_COUNT = 8
     const OUTER_COUNT = 16

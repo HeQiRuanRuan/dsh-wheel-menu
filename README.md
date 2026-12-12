@@ -1,145 +1,123 @@
-# Wheel menu for DeepSeek Harness
+# DeepSeek Harness 轮盘菜单
 
-`dsh-wheel-menu` adds a two-ring radial menu to the DeepSeek Harness Web GUI.
-Hold the right mouse button, drag away from the press point, and release over a
-cell: that cell's action runs.
+**中文** · [English](README.en.md)
 
-![The 24-cell radial menu](assets/wheel-menu.png)
+`dsh-wheel-menu` 为 DeepSeek Harness 的 Web 界面加入一个双圈轮盘菜单：按住鼠标
+右键，从按下点拖动，移到某一格上松开，即可执行该格配置的动作。
 
-## What it does
+![24 格的轮盘菜单](assets/wheel-menu.png)
 
-- **24 configurable cells.** 8 inner cells and 16 outer cells.
-- **Seven kinds of cell.**
-  - **DSH command** — fills the command, and optional arguments, into the input
-    box for confirmation.
-  - **Plugin page** — opens a plugin page that is already available in the
-    current DSH window.
-  - **DSH shortcut** — runs a function from the shortcuts DSH registered in the
-    current window, and keeps following that function if its binding changes.
-  - **Custom shortcut** — runs a key combination recorded in the cell dialog.
-  - **Custom command** — fills arbitrary text into the input box.
-  - **Previous / next conversation** — moves through the last 10 conversations
-    opened in this browser, like Back and Forward.
-  - **Empty** — releases over the cell do nothing.
-- **Commands are confirmed, never executed automatically.** A command cell only
-  fills the input box, and the command runs only after Enter. When the input box
-  already holds text, including a partially typed slash command, the fill is
-  refused instead of overwriting it.
-- **Rearranging.** In the settings page, drag a configured cell onto another
-  cell to swap the two positions; empty cells are valid drop targets.
-- **Per-cell names.** Any cell can show a custom name instead of the action's
-  default text.
-- **Durable layout.** The layout is stored on the Host, so it survives reloads,
-  restarts, and a changed local port. If Host storage is unavailable, the
-  browser copy is used and the page says so.
-- **Per-browser conversation history.** The last 10 opened conversations are
-  recorded in this browser only and are never sent to the Host.
+## 功能
 
-## Install
+- **24 个可配置格子**：内圈 8 格、外圈 16 格。
+- **七种格子类型**：
+  - **DSH 命令**：把命令（以及可选参数）填入输入框等待确认。
+  - **插件页面**：打开一个**已在左侧栏注册了位置**的插件页面。轮盘的插件列表只读取
+    左侧栏注册的页面，未在左侧栏注册的插件不会出现在列表中。
+  - **DSH 快捷键**：执行 DSH 在当前窗口注册的快捷键对应的功能，并始终跟随该功能
+    当前的最新绑定。
+  - **自定义快捷键**：执行在格子对话框中录制的按键组合。
+  - **自定义命令**：把任意文本填入输入框。
+  - **上一个 / 下一个对话**：在本浏览器最近打开的 10 个对话之间前后切换，像浏览器的
+    后退和前进。
+  - **空白**：在该格上松开不执行任何动作。
+- **命令只填入、不自动执行**：命令格子只会把内容填入输入框，按 Enter 后才运行；
+  输入框已有内容（包括输入到一半的斜杠命令）时不会覆盖，而是拒绝填入。
+- **拖拽交换位置**：在设置页中把已配置的格子拖到另一个格子上即可交换两者的位置，
+  空白格也可以作为落点。
+- **自定义名称**：任意格子都可以显示自定义名称，不再显示动作的默认文本。
+- **布局可持久保存**：布局保存在 Host 上，因此重新加载、重启进程或更换本地端口后
+  都不会丢失；Host 存储不可用时改用浏览器内的副本，并在页面上说明。
+- **按浏览器记录的对话历史**：最近打开的 10 个对话只记录在本浏览器中，不会发送到
+  Host。
 
-The package is a DSH bundle: `dsh.bundle.patch` mounts the `wheel-menu` row and
-`dsh.client` loads the Web half when the bundle is enabled.
+## 安装
 
-- **Install target:**
+本包是一个 DSH 插件包（bundle）：`dsh.bundle.patch` 挂载 `wheel-menu` 插件行，
+`dsh.client` 在启用该 bundle 时加载 Web 端代码。
+
+- **安装目标（install spec）**：
   `git+https://github.com/HeQiRuanRuan/dsh-wheel-menu.git`
-- Add that spec through DSH's plugin manager — for example by asking a DSH agent
-  to install it — then enable the `dsh-wheel-menu` bundle.
-- From a local checkout, clone the repository and add the directory from the
-  **Plugins** page.
-- Optional: add
+- 通过 DSH 的插件管理器加入该 spec（例如让 DSH 智能体执行安装），然后启用
+  `dsh-wheel-menu` 这个 bundle。
+- 也可以克隆本仓库，在 **插件** 页面中直接添加该目录。
+- 可选：把
   `https://raw.githubusercontent.com/HeQiRuanRuan/dsh-wheel-menu/main/index.json`
-  as a plugin index to browse and install the bundle from **Discover**.
+  配置为插件索引，即可在 **发现** 页中浏览并安装本插件。
 
-The plugin runs in the DSH Web GUI and has been verified with DSH 0.2.2-rc.5.
+插件运行在 DSH 的 Web 界面中，已在 DSH 0.2.2-rc.5 上验证。
 
-## Use
+## 使用
 
-1. Hold the right mouse button inside the DSH Web GUI.
-2. Drag away from the press point past the configured distance; the menu opens
-   in the centre of the window.
-3. Move over a cell and release the button to run that cell's action, or release
-   outside the menu to cancel.
+1. 在 DSH Web 界面内按住鼠标右键。
+2. 从按下点拖动，超过设定的拖动距离后菜单会在窗口中央展开。
+3. 移到某一格上松开鼠标执行该格动作；在菜单外松开则取消。
 
-A plain right-click without dragging is left untouched for DSH's own context
-menu.
+不拖动的普通右键单击不会被拦截，仍交给 DSH 自己的右键菜单处理。
 
-## Configure
+## 配置
 
-Open **Settings → Wheel menu**. The page shows one large wheel with the same 24
-cells as the menu.
+打开 **设置 → 轮盘菜单**。页面会显示一个与菜单相同的、包含 24 个格子的大轮盘。
 
-![The wheel menu settings page](assets/settings.png)
+![轮盘菜单设置页](assets/settings.png)
 
-- **Single-click** a cell to select it.
-- **Double-click** a cell, or press Enter on a focused cell, to open its
-  dialog.
-- **Drag a configured cell onto another cell** to swap their positions. The
-  change saves automatically.
+- **单击**格子将其选中。
+- **双击**格子，或在聚焦的格子上按 Enter，打开该格的对话框。
+- **把已配置的格子拖到另一个格子上**即可交换两者位置，修改会自动保存。
 
-The cell dialog configures one cell:
+格子对话框用于配置单个格子：
 
-![Configuring a DSH command cell](assets/cell-command.png)
+![配置 DSH 命令格子](assets/cell-command.png)
 
-- **Display name** — optional; leave it empty to show the action's default text.
-- **Action** — one of the seven cell kinds above.
+- **自定义名称**：可选；留空则显示该动作的默认文本。
+- **动作**：上述七种格子类型之一。
 
-![Choosing the kind of a cell](assets/cell-types.png)
+![选择格子类型](assets/cell-types.png)
 
-Inside **DSH shortcut**, the dialog lists the shortcuts DSH registered in the
-current window, with their current key bindings, so the function can be picked
-by name or by key:
+选择 **插件页面** 时，对话框只列出已在左侧栏注册位置、并且在当前窗口中可切换到的
+插件页面；没有在左侧栏注册位置的插件不会出现在列表中。
 
-![Choosing a DSH shortcut](assets/cell-shortcut.png)
+选择 **DSH 快捷键** 时，对话框会列出 DSH 在当前窗口注册的快捷键及其当前按键，
+可以按名称或按键挑选功能：
 
-For **Custom shortcut**, click the value box (or **Record shortcut**), press the
-combination, and save. While recording, DSH's own shortcuts and menu
-accelerators are suspended, so combinations such as Ctrl+R can be captured. A
-custom shortcut needs at least one modifier or a function key.
+![选择 DSH 快捷键](assets/cell-shortcut.png)
 
-**Trigger settings** holds the bundle's own switches: the enable switch, the
-drag distance that opens the menu, the centre dead zone, and the menu size.
+选择 **自定义快捷键** 时，点击取值框（或 **录制快捷键**），按下组合键后保存。录制
+期间 DSH 自身的快捷键与菜单加速键会被暂停，因此 Ctrl+R 之类的组合也能被捕获。自定义
+快捷键需要至少一个修饰键或一个功能键。
 
-## Bundle layout
+**触发设置**包含该插件自身的开关：启用开关、展开菜单的拖动距离、中心死区、菜单尺寸。
 
-| Part | Purpose |
+## 包结构
+
+| 文件 | 作用 |
 | --- | --- |
-| `index.js` | Host half: the same-origin layout route and the diagnostics route. |
-| `client.js` | Web half: the menu, the settings page, and the cell dialog. |
-| `cordis.patch.yml` | Bundle patch: inserts the `wheel-menu` row. |
-| `locale/en.json`, `locale/zh.json` | English and Chinese plugin title and description. |
-| `icon.svg` | Plugin icon. |
+| `index.js` | Host 端：同源布局路由与诊断路由。 |
+| `client.js` | Web 端：轮盘菜单、设置页与格子对话框。 |
+| `cordis.patch.yml` | Bundle 补丁：插入 `wheel-menu` 插件行。 |
+| `locale/en.json`、`locale/zh.json` | 英文与中文的插件标题和说明。 |
+| `icon.svg` | 插件图标。 |
 
-## Persistence and routing
+## 持久化与路由
 
-- The layout is stored in `<DSH_HOME>/wheel-menu/state.json`; writes go through
-  a temporary file and a rename, so a failed save cannot truncate the layout.
-- Both Host routes pass the composition's `connection` trust fence before doing
-  any work. A caller without the GUI's authenticated browser session is
-  rejected, and a missing trust service fails closed.
-- If Host storage is unavailable, the page falls back to a browser copy of the
-  layout and says so.
-- Conversation history stays in this browser's local storage, keyed by GUI
-  origin, and is limited to 10 entries.
+- 布局保存在 `<DSH_HOME>/wheel-menu/state.json`；写入先落到临时文件再重命名，因此
+  保存失败不会截断已有布局。
+- Host 的两个路由在做任何工作之前都会先通过组合的 `connection` 信任校验。没有该
+  GUI 已认证浏览器会话的调用会被拒绝；信任服务缺失时按失败关闭处理。
+- Host 存储不可用时，页面会退回使用浏览器内的布局副本，并在页面上说明。
+- 对话历史保存在本浏览器的本地存储中，按 GUI 源区分，最多 10 条。
 
-## Limitations
+## 限制
 
-- **Web GUI only.** The plugin listens inside the DSH Web GUI and does not
-  intercept right-button input in other applications.
-- **Loaded plugin pages only.** A plugin-page cell can open a page that is
-  already available in the current DSH window; it never starts a plugin that is
-  not loaded.
-- **Synthetic key events.** Custom shortcuts are delivered as synthetic keyboard
-  events, so they run in the Web GUI. The Desktop app resolves configurable
-  bindings from its native keyboard bridge, where a DOM keyboard event is not
-  seen; there, use a **DSH shortcut** cell instead.
-- **History is local and lossy.** The history is kept per browser, not per
-  profile. A deleted or archived conversation keeps its record until it is
-  dropped, and choosing it again goes through DSH's normal failure notice.
+- **仅限 Web 界面**：插件只监听 DSH Web 界面内部，不会拦截其他应用中的右键输入。
+- **只能打开已在左侧栏注册位置的插件页面**：插件页面格子只读取左侧栏注册的页面，
+  未在左侧栏注册位置的插件不会出现在列表里，插件也不会被启动。
+- **合成按键事件**：自定义快捷键以合成的键盘事件发送，因此在 Web 界面内生效。桌面版
+  的可配置绑定由原生键盘桥接解析，DOM 键盘事件不会被它捕获，所以在桌面版中请改用
+  **DSH 快捷键** 格子。
+- **历史是本地且不完整的**：历史按浏览器而不是按 profile 记录；已删除或归档的对话
+  会保留记录直到被挤出，再次选择它时走 DSH 正常的失败提示。
 
-## License
+## 许可证
 
-MIT — see [LICENSE](LICENSE).
-
----
-
-中文说明：[README.zh-CN.md](README.zh-CN.md)
+MIT，见 [LICENSE](LICENSE)。
