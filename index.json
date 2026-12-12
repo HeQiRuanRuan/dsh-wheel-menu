@@ -1,0 +1,50 @@
+{
+    "format":  1,
+    "title":  {
+                  "en":  "Wheel menu",
+                  "zh":  "轮盘菜单"
+              },
+    "description":  {
+                        "en":  "Plugin index for the wheel menu bundle of DeepSeek Harness.",
+                        "zh":  "DeepSeek Harness 轮盘菜单插件的插件索引。"
+                    },
+    "plugins":  [
+                    {
+                        "name":  "dsh-wheel-menu",
+                        "title":  {
+                                      "en":  "Wheel menu",
+                                      "zh":  "轮盘菜单"
+                                  },
+                        "description":  {
+                                            "en":  "Two-ring radial menu for the DSH Web GUI with 24 configurable cells: DSH commands filled for confirmation, plugin pages, DSH or custom shortcuts, previous/next conversation, and custom commands.",
+                                            "zh":  "DSH Web 界面的双圈轮盘菜单，24 个可配置格子：填入待确认的 DSH 命令、插件页面、DSH 或自定义快捷键、上一个/下一个对话，以及自定义命令。"
+                                        },
+                        "icon":  "icon.svg",
+                        "author":  "HeQiRuanRuan",
+                        "homepage":  "https://github.com/HeQiRuanRuan/dsh-wheel-menu#readme",
+                        "repository":  {
+                                           "url":  "https://github.com/HeQiRuanRuan/dsh-wheel-menu"
+                                       },
+                        "metadata":  {
+                                         "keywords":  [
+                                                          "dsh",
+                                                          "deepseek-harness",
+                                                          "wheel-menu",
+                                                          "radial-menu",
+                                                          "shortcuts"
+                                                      ]
+                                     },
+                        "versions":  [
+                                         {
+                                             "version":  "1.1.2",
+                                             "publishTimestamp":  1797097135,
+                                             "source":  {
+                                                            "type":  "git",
+                                                            "url":  "https://github.com/HeQiRuanRuan/dsh-wheel-menu",
+                                                            "commit":  "b1701c7a351efa575e851d62044d3fdf7aac000e"
+                                                        }
+                                         }
+                                     ]
+                    }
+                ]
+}
