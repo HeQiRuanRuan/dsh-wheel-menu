@@ -6,9 +6,10 @@
  * the layout on the Host instead of page storage means the wheel survives a
  * changed GUI origin/port and follows the profile.
  *
- * The layout can contain user-authored command text, so both routes pass the
- * composition's `connection` trust fence before doing any work. A missing or
- * throwing trust service fails closed (503) instead of exposing the route.
+ * The layout can contain user-authored command text, so both routes keep the
+ * Web carrier's default `auth: 'required'` admission: the browser host admits
+ * only a request carrying the GUI's authenticated peer, and its rejection
+ * (401/403/503) reaches the caller before either handler runs.
  */
 
 import { promises as fs } from 'node:fs'
@@ -118,36 +119,6 @@ function sendJson(res, status, payload) {
   res.setHeader('cache-control', 'no-store')
   res.setHeader('x-content-type-options', 'nosniff')
   res.end(body)
-}
-
-/**
- * Resolve the composition's trust verdict for one request.
- *
- * `connection.requestRejection` returns 401/403 for a caller that must not reach
- * the route. Every failure mode here is fail-closed: a missing service, a
- * throwing check, or an unexpected verdict rejects the request instead of
- * letting it through.
- *
- * @returns {Promise<number|null>} HTTP status to reject with, or null to allow.
- */
-async function requestRejectionStatus(ctx, req) {
-  let connection
-  try {
-    connection = typeof ctx.get === 'function' ? ctx.get('connection') : undefined
-  } catch {
-    return 503
-  }
-  const check = connection?.requestRejection
-  if (typeof check !== 'function') return 503
-  let verdict
-  try {
-    verdict = check.call(connection, req)
-    if (verdict && typeof verdict.then === 'function') verdict = await verdict
-  } catch {
-    return 503
-  }
-  if (verdict === undefined || verdict === null) return null
-  return typeof verdict === 'number' ? verdict : 403
 }
 
 function stringField(value, max) {
@@ -276,21 +247,7 @@ async function handlePost(req, res) {
   }
 }
 
-async function handleDiagRequest(req, res, ctx) {
-  const rejection = await requestRejectionStatus(ctx, req)
-  if (rejection !== null) {
-    sendJson(res, rejection, { ok: false, error: 'request is not allowed' })
-    return
-  }
-  await handleDiag(req, res)
-}
-
-async function handle(req, res, ctx) {
-  const rejection = await requestRejectionStatus(ctx, req)
-  if (rejection !== null) {
-    sendJson(res, rejection, { ok: false, error: 'request is not allowed' })
-    return
-  }
+async function handle(req, res) {
   if (req.method === 'GET' || req.method === 'HEAD') {
     if (req.method === 'HEAD') {
       res.statusCode = 200
@@ -312,13 +269,16 @@ async function handle(req, res, ctx) {
 }
 
 export function apply(ctx) {
-  ctx.inject(['webServer', 'connection'], (scope) => {
+  // The browser carrier authenticates `auth: 'required'` routes itself, so a
+  // handler only ever sees a request the GUI's own peer admitted.
+  ctx.inject(['webServer'], (scope) => {
     scope.effect(() => {
       const disposeState = scope.webServer.register({
         kind: 'exact',
         path: ROUTE,
+        auth: 'required',
         handler: (req, res) => {
-          Promise.resolve(handle(req, res, scope)).catch((error) => {
+          Promise.resolve(handle(req, res)).catch((error) => {
             try {
               scope.logger?.warn?.(`[wheel-menu] state route failed: ${error?.stack || error}`)
             } catch { /* ignore */ }
@@ -329,8 +289,9 @@ export function apply(ctx) {
       const disposeDiag = scope.webServer.register({
         kind: 'exact',
         path: DIAG_ROUTE,
+        auth: 'required',
         handler: (req, res) => {
-          Promise.resolve(handleDiagRequest(req, res, scope)).catch((error) => {
+          Promise.resolve(handleDiag(req, res)).catch((error) => {
             try {
               scope.logger?.warn?.(`[wheel-menu] diagnostics route failed: ${error?.stack || error}`)
             } catch { /* ignore */ }

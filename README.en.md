@@ -20,14 +20,16 @@ over a cell to run that cell's action.
   - **DSH shortcut** — runs a function from the shortcuts DSH registered in the
     current window, and keeps following that function if its binding changes.
   - **Custom shortcut** — runs a key combination recorded in the cell dialog.
-  - **Custom command** — fills arbitrary text into the input box.
+  - **Custom command** — fills arbitrary text into the input box; when the box
+    already holds text, it appends instead of overwriting.
   - **Previous / next conversation** — moves through the last 10 conversations
     opened in this browser, like Back and Forward.
   - **Empty** — releases over the cell do nothing.
 - **Commands are confirmed, never executed automatically.** A command cell only
   fills the input box, and the command runs only after Enter. When the input box
-  already holds text, including a partially typed slash command, the fill is
-  refused instead of overwriting it.
+  already holds text, including a partially typed slash command, a DSH command
+  is refused instead of overwriting it, while custom text is appended to the
+  end of the existing draft.
 - **Rearranging.** In the settings page, drag a configured cell onto another
   cell to swap the two positions; empty cells are valid drop targets.
 - **Per-cell names.** Any cell can show a custom name instead of the action's
@@ -53,7 +55,7 @@ The package is a DSH bundle: `dsh.bundle.patch` mounts the `wheel-menu` row and
   `https://raw.githubusercontent.com/HeQiRuanRuan/dsh-wheel-menu/main/index.json`
   as a plugin index to browse and install the bundle from **Discover**.
 
-The plugin runs in the DSH Web GUI and has been verified with DSH 0.2.2-rc.5.
+The plugin runs in the DSH Web GUI and has been verified with DSH 0.3.0-rc.1.
 
 ## Use
 
@@ -120,9 +122,9 @@ drag distance that opens the menu, the centre dead zone, and the menu size.
 
 - The layout is stored in `<DSH_HOME>/wheel-menu/state.json`; writes go through
   a temporary file and a rename, so a failed save cannot truncate the layout.
-- Both Host routes pass the composition's `connection` trust fence before doing
-  any work. A caller without the GUI's authenticated browser session is
-  rejected, and a missing trust service fails closed.
+- Both Host routes keep the Web carrier's default `auth: 'required'` admission:
+  only a request carrying the GUI's authenticated browser session reaches a
+  handler, and the carrier rejects every other request itself (401/403/503).
 - If Host storage is unavailable, the page falls back to a browser copy of the
   layout and says so.
 - Conversation history stays in this browser's local storage, keyed by GUI

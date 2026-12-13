@@ -18,7 +18,7 @@ window.__ModuleLoader__.load({
     const API = '/dsh-wheel-menu/state'
     const STORAGE_KEY = 'dsh.wheel-menu.config.v1'
     const OPEN_CLASS = 'dsh-wheel-menu-open'
-    const VERSION = '1.1.3'
+    const VERSION = '1.2.0'
     const CELL_COUNT = 24
     const INNER_COUNT = 8
     const OUTER_COUNT = 16
@@ -131,7 +131,7 @@ window.__ModuleLoader__.load({
       'settings.shortcutCustomNote': 'Records a key combination and sends it when the cell is chosen (Web GUI). To run an existing DSH function directly, choose DSH shortcut above.',
       'settings.customLabel': 'Custom command or text',
       'settings.customPlaceholder': 'Type the command or text to fill into the composer…',
-      'settings.customNote': 'Commands and custom text are only placed in the input box. Nothing runs until you press Enter.',
+      'settings.customNote': 'Commands and custom text are only placed in the input box. Nothing runs until you press Enter. When the box already has a message, custom text is appended instead of overwriting it; DSH commands still require an empty box.',
       'settings.commandsAllFill': 'All commands are filled into the input box for confirmation.',
       'settings.triggerDialogTitle': 'Wheel trigger',
       'settings.triggerDialogSubtitle': 'Changes save automatically.',
@@ -154,6 +154,7 @@ window.__ModuleLoader__.load({
       'wheel.open': 'Release to open',
       'toast.commandFilled': 'Filled /{name} — press Enter to run it (nothing ran automatically)',
       'toast.customFilled': 'Filled the custom command — press Enter to send it (nothing ran automatically)',
+      'toast.customAppended': 'Appended the custom command to the composer — press Enter to send it (nothing ran automatically)',
       'toast.fillFailed': 'Could not fill {name} into the composer: {error}',
       'toast.shortcutSent': 'Sent {keys} to DSH',
       'toast.shortcutFailed': 'Could not send the shortcut: {error}',
@@ -164,8 +165,8 @@ window.__ModuleLoader__.load({
       'toast.commandNeedsConversation':
         'Open the conversation before using a command — commands are filled into the visible composer.',
       'toast.panelUnavailable': 'This plugin page is no longer available. Open the plugin in DSH first.',
-      'toast.composerBusy': 'The composer is busy, so /{name} was not filled. Try again after the current submission settles.',
-      'toast.composerNotEmpty': 'The composer already has a message, so /{name} was not filled. Clear it and try again.',
+      'toast.composerBusy': 'The composer is busy, so {name} was not filled. Try again after the current submission settles.',
+      'toast.composerNotEmpty': 'The composer already has a message, so {name} was not filled. Clear it and try again.',
       'toast.noSession': 'Open a conversation before using a command.',
       'toast.panelOpened': 'Opened {name}',
       'toast.panelFailed': 'Could not open {name}: {error}',
@@ -265,7 +266,7 @@ window.__ModuleLoader__.load({
       'settings.shortcutCustomNote': '录制一组按键，选中该格时发送给 DSH（仅 Web GUI）。若要直接执行 DSH 已有功能，请在上方把类型切换为「DSH 快捷键」。',
       'settings.customLabel': '自定义命令 / 文本',
       'settings.customPlaceholder': '输入要填入输入框的命令或文本…',
-      'settings.customNote': '命令和自定义文本都只会填入输入框，按 Enter 才会运行。',
+      'settings.customNote': '命令和自定义文本都只会填入输入框，按 Enter 才会运行。输入框已有消息时，自定义文本会追加到末尾；DSH 命令仍要求输入框为空。',
       'settings.commandsAllFill': '所有命令都会填入输入框，确认后按 Enter 运行。',
       'settings.triggerDialogTitle': '轮盘触发方式',
       'settings.triggerDialogSubtitle': '更改会自动保存。',
@@ -288,6 +289,7 @@ window.__ModuleLoader__.load({
       'wheel.open': '松开打开',
       'toast.commandFilled': '已把 /{name} 填入输入框，按 Enter 运行（不会自动执行）',
       'toast.customFilled': '已把自定义命令填入输入框，按 Enter 发送（不会自动执行）',
+      'toast.customAppended': '已把自定义命令追加到输入框，按 Enter 发送（不会自动执行）',
       'toast.fillFailed': '无法把 {name} 填入输入框：{error}',
       'toast.shortcutSent': '已向 DSH 发送 {keys}',
       'toast.shortcutFailed': '快捷键发送失败：{error}',
@@ -297,8 +299,8 @@ window.__ModuleLoader__.load({
       'toast.composerUnavailable': '当前没有可用的输入框，请先打开一个对话。',
       'toast.commandNeedsConversation': '请先回到对话再使用命令：命令会填入当前可见的输入框。',
       'toast.panelUnavailable': '该插件页面当前不可用，请先在 DSH 中打开该插件。',
-      'toast.composerBusy': '输入框正在提交，未填入 /{name}；请稍后再试。',
-      'toast.composerNotEmpty': '输入框已有消息，未填入 /{name}；请先清空输入框再试。',
+      'toast.composerBusy': '输入框正在提交，未填入 {name}；请稍后再试。',
+      'toast.composerNotEmpty': '输入框已有消息，未填入 {name}；请先清空输入框再试。',
       'toast.noSession': '请先打开一个对话再使用命令。',
       'toast.panelOpened': '已打开 {name}',
       'toast.panelFailed': '无法打开 {name}：{error}',
@@ -1016,6 +1018,17 @@ window.__ModuleLoader__.load({
           const options = optionsOf(entry)
           return options.key || options.id
         }).filter(Boolean))
+        // DSH's own sidebar pages (Plugins, Schedules) come from the application
+        // bundle, so their registrant is the app's internal fiber name; that name
+        // is build-dependent. Read it from the reserved Conversation panel, which
+        // is always shipped, instead of hardcoding the previous build's label.
+        const conversationEntry = main.find(entry => {
+          const options = optionsOf(entry)
+          return (options.key || options.id) === 'conversation'
+        })
+        const shippedRegistrant = conversationEntry && typeof conversationEntry.registrant === 'string'
+          ? conversationEntry.registrant
+          : ''
         const items = []
         const seen = new Set()
         for (const entry of sidebar) {
@@ -1026,7 +1039,7 @@ window.__ModuleLoader__.load({
           const registrant = typeof entry.registrant === 'string'
             ? entry.registrant
             : typeof options.registrant === 'string' ? options.registrant : ''
-          if (registrant === '' || registrant === 'WC') continue
+          if (registrant === '' || registrant === 'WC' || (shippedRegistrant !== '' && registrant === shippedRegistrant)) continue
           items.push({
             id,
             label: resolveSlotLabel(options.label, id),
@@ -1263,7 +1276,7 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function fillComposerText(text, label, successText) {
+    function fillComposerText(text, label, successText, appendMode) {
       const ctx = runtime.ctx
       if (!ctx || typeof text !== 'string' || text === '') return
       if (!runtime.sessionId) {
@@ -1295,18 +1308,33 @@ window.__ModuleLoader__.load({
           throw new Error(translate('toast.composerUnavailable'))
         }
         const state = input.state && typeof input.state.getSnapshot === 'function' ? input.state.getSnapshot() : undefined
-        if (state && (state.phase === 'adjudicating' || state.phase === 'submitting' || state.phase === 'sending')) {
+        // `claimed` covers a command chip in the composer as well; filling over
+        // any non-plain phase would replace work the user already started.
+        if (state && (state.phase === 'adjudicating' || state.phase === 'claimed'
+          || state.phase === 'submitting' || state.phase === 'sending')) {
           showToast('error', translate('toast.composerBusy', { name: label }), 3600)
           return
         }
         const currentDraft = state && typeof state.draft === 'string' ? state.draft : ''
-        if (currentDraft.trim() !== '') {
+        const hasContent = currentDraft.trim() !== ''
+        // A reference chip cannot survive a setDraft replacement, so a draft
+        // that contains one keeps the old refusal instead of silently
+        // flattening the chip into plain text.
+        const hasReferences = state && Array.isArray(state.occurrences) && state.occurrences.length > 0
+        if (hasContent && (appendMode !== true || hasReferences)) {
           showToast('error', translate('toast.composerNotEmpty', { name: label }), 4200)
           return
         }
-        input.setDraft(text)
+        if (appendMode === true && hasContent) {
+          // Keep the draft exactly as typed (including trailing newlines) and
+          // only add a separator when the last character is not whitespace.
+          const separator = /\s$/u.test(currentDraft) ? '' : ' '
+          input.setDraft(currentDraft + separator + text)
+        } else {
+          input.setDraft(text)
+        }
         if (typeof input.focus === 'function') input.focus()
-        showToast('success', successText, 3200)
+        showToast('success', appendMode === true && hasContent ? translate('toast.customAppended') : successText, 3200)
       } catch (failure) {
         showToast('error', translate('toast.fillFailed', { name: label, error: textError(failure) }), 4200)
       }
@@ -1320,7 +1348,7 @@ window.__ModuleLoader__.load({
 
     function fillCustom(cell) {
       if (typeof cell.text !== 'string' || cell.text.trim() === '') return
-      fillComposerText(cell.text, translate('wheel.customKind'), translate('toast.customFilled'))
+      fillComposerText(cell.text, translate('wheel.customKind'), translate('toast.customFilled'), true)
     }
 
     function triggerShortcut(cell) {
@@ -1909,6 +1937,7 @@ window.__ModuleLoader__.load({
         size: 0,
         selected: null,
         suppressUntil: 0,
+        guardUntil: 0,
       })
 
       useEffect(() => {
@@ -1999,11 +2028,37 @@ window.__ModuleLoader__.load({
           }
         }
 
+        /*
+         * The wheel is visual-only, so the pointer events it needs are read at
+         * the window; without a guard a click would reach whatever the wheel is
+         * drawn over. The scrim catches the pointer while the wheel is open, and
+         * this guard keeps the matching compatibility mouse events away from the
+         * page as well: both the left press that happens while the right button
+         * is still held, and the mouseup/click that the browser dispatches right
+         * after the wheel has already closed on pointerup.
+         */
+        const MOUSE_GUARD_EVENTS = ['mousedown', 'mouseup', 'click', 'auxclick', 'dblclick']
+
+        function onMouseGuard(event) {
+          // Synthetic input is not part of a pointer gesture, and a keyboard
+          // activation (detail 0) must keep working for click-like events.
+          if (event.isTrusted === false) return
+          if (event.type !== 'mousedown' && event.type !== 'mouseup' && event.detail === 0) return
+          if (currentPointer.phase !== 'open' && performance.now() >= currentPointer.guardUntil) return
+          if (event.cancelable) event.preventDefault()
+          event.stopImmediatePropagation()
+        }
+
         function onPointerDown(event) {
+          // A fresh press starts a new gesture; stop guarding the previous one.
+          if (currentPointer.phase === 'idle') currentPointer.guardUntil = 0
           if (event.button !== 2) {
             if (currentPointer.phase !== 'idle' && event.button === 0) {
               if (event.cancelable) event.preventDefault()
               event.stopPropagation()
+              // The compatibility mouse events of this press follow the
+              // pointerdown, so keep the page from receiving them.
+              currentPointer.guardUntil = performance.now() + 500
               closeCancel()
             }
             return
@@ -2051,7 +2106,10 @@ window.__ModuleLoader__.load({
           }
           event.preventDefault()
           event.stopPropagation()
-          currentPointer.suppressUntil = performance.now() + 500
+          const now = performance.now()
+          currentPointer.suppressUntil = now + 500
+          // Let the mouseup/click that follow this pointerup die on the guard.
+          currentPointer.guardUntil = now + 500
           const index = currentPointer.selected
           const cfg = configRef.current
           const cell = typeof index === 'number' ? cfg.cells[index] : null
@@ -2103,6 +2161,7 @@ window.__ModuleLoader__.load({
         window.addEventListener('pointercancel', closeCancel, true)
         window.addEventListener('contextmenu', onContextMenu, true)
         window.addEventListener('keydown', onKeyDown, true)
+        for (const type of MOUSE_GUARD_EVENTS) window.addEventListener(type, onMouseGuard, true)
         window.addEventListener('blur', onBlur)
         window.addEventListener('resize', onResize)
         document.addEventListener('visibilitychange', onVisibility)
@@ -2116,6 +2175,7 @@ window.__ModuleLoader__.load({
           window.removeEventListener('pointercancel', closeCancel, true)
           window.removeEventListener('contextmenu', onContextMenu, true)
           window.removeEventListener('keydown', onKeyDown, true)
+          for (const type of MOUSE_GUARD_EVENTS) window.removeEventListener(type, onMouseGuard, true)
           window.removeEventListener('blur', onBlur)
           window.removeEventListener('resize', onResize)
           document.removeEventListener('visibilitychange', onVisibility)
@@ -3251,7 +3311,9 @@ window.__ModuleLoader__.load({
       /* ---------------------------------------------------------------- */
       html.${OPEN_CLASS}, html.${OPEN_CLASS} * { cursor: crosshair !important; user-select: none !important; }
       .wm-wheel-layer { position: fixed; inset: 0; pointer-events: none; z-index: 2147483000; }
-      .wm-scrim { position: fixed; inset: 0; background: var(--wm-mask); animation: wm-fade-in 160ms var(--wm-ease); }
+      /* The dimmed scrim owns the pointer while the wheel is open: clicks,
+         hovers and drags must not reach the page the wheel is drawn over. */
+      .wm-scrim { position: fixed; inset: 0; pointer-events: auto; background: var(--wm-mask); animation: wm-fade-in 160ms var(--wm-ease); }
       .wm-wheel-position { position: fixed; pointer-events: none; animation: wm-wheel-in 180ms var(--wm-ease); }
       .wm-wheel-surface { position: relative; pointer-events: none; user-select: none; }
       .wm-wheel-surface svg { display: block; overflow: visible; shape-rendering: geometricPrecision; }
@@ -3663,8 +3725,3 @@ window.__ModuleLoader__.load({
     }
   },
 })
-
-
-
-
-
