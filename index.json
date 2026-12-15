@@ -16,8 +16,8 @@
         "zh": "轮盘菜单"
       },
       "description": {
-        "en": "Two-ring radial menu for the DSH Web GUI with 24 configurable cells: DSH commands filled for confirmation, plugin pages registered in the left sidebar, DSH or custom shortcuts, previous/next conversation, and custom commands.",
-        "zh": "DSH Web 界面的双圈轮盘菜单，24 个可配置格子：填入待确认的 DSH 命令、左侧栏注册的插件页面、DSH 或自定义快捷键、上一个/下一个对话，以及自定义命令。"
+        "en": "Windows-only two-ring radial menu for the DSH Web GUI with 24 configurable cells: a Quick command dropdown (DSH commands, @plugin mentions, or custom commands), plugin pages registered in the left sidebar, a Quick switch dropdown (permission presets or agent modes), window actions, DSH or custom shortcuts, and empty cells. Permission switches take effect immediately and bypass DSH's own risk confirmation.",
+        "zh": "Windows 版 DSH Web 界面专用的双圈轮盘菜单，24 个可配置格子：便捷命令下拉菜单（DSH 命令、@插件 引用或自定义命令）、左侧栏注册的插件页面、便捷切换下拉菜单（权限预设或模式）、窗口动作、DSH 或自定义快捷键，以及空白格。权限切换会立即生效，不经过 DSH 自带的风险确认。"
       },
       "icon": "icon.svg",
       "author": "HeQiRuanRuan",
@@ -36,12 +36,12 @@
       },
       "versions": [
         {
-          "version": "1.2.0",
-          "publishTimestamp": 1797134849,
+          "version": "1.4.0",
+          "publishTimestamp": 1797342712,
           "source": {
             "type": "git",
             "url": "https://github.com/HeQiRuanRuan/dsh-wheel-menu",
-            "commit": "a398b3d38068fa3989b2334bc3ce6e3fe020f2f3"
+            "commit": "251c98def6ac9631f3e0ec2d34e779631f249f68"
           }
         }
       ]
