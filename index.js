@@ -16,21 +16,29 @@ import { promises as fs } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
+import { controlWindow, supportsWindowControl } from './window-control.js'
 
 const ROUTE = '/dsh-wheel-menu/state'
 const DIAG_ROUTE = '/dsh-wheel-menu/diag'
-const MAX_BODY_BYTES = 256 * 1024
+const WINDOW_ROUTE = '/dsh-wheel-menu/window'
+// 24 cells of 4000 UTF-16 custom text units can serialize past 256 KiB of
+// UTF-8 JSON (CJK text is three bytes per unit, escaped control characters up to
+// six). Keep enough headroom for every layout the client can produce.
+const MAX_BODY_BYTES = 1024 * 1024
 const MAX_DIAG_BYTES = 200 * 1024
 const CELL_COUNT = 24
 const CELL_TYPES = new Set([
   'empty',
   'command',
   'panel',
+  'pluginRef',
   'shortcut',
   'dshShortcut',
   'custom',
-  'previousConversation',
-  'nextConversation',
+  'permission',
+  'mode',
+  'windowMinimize',
+  'windowMaximize',
 ])
 
 function stateDir() {
@@ -151,7 +159,19 @@ function validConfig(value) {
       if (!stringField(cell.text, 4000)) return false
       continue
     }
-    if (cell.type === 'previousConversation' || cell.type === 'nextConversation') continue
+    if (cell.type === 'windowMinimize' || cell.type === 'windowMaximize') continue
+    if (cell.type === 'permission') {
+      if (!stringField(cell.id, 100)) return false
+      continue
+    }
+    if (cell.type === 'mode') {
+      if (!stringField(cell.id, 100)) return false
+      continue
+    }
+    if (cell.type === 'pluginRef') {
+      if (!stringField(cell.id, 300)) return false
+      continue
+    }
     if (!stringField(cell.id, 300)) return false
     if (cell.args !== undefined && !stringField(cell.args, 2000)) return false
   }
@@ -247,6 +267,70 @@ async function handlePost(req, res) {
   }
 }
 
+async function handleWindow(req, res) {
+  if (req.method !== 'POST') {
+    res.setHeader('allow', 'POST')
+    sendJson(res, 405, { ok: false, error: 'method not allowed' })
+    return
+  }
+  const contentType = req.headers['content-type']
+  const essence = typeof contentType === 'string'
+    ? contentType.split(';', 1)[0].trim().toLowerCase()
+    : ''
+  if (essence !== 'application/json') {
+    sendJson(res, 415, { ok: false, error: 'content-type must be application/json' })
+    return
+  }
+  let payload
+  try {
+    const text = await readBody(req, 32 * 1024)
+    payload = JSON.parse(text)
+  } catch (error) {
+    const status = error?.status === 413 ? 413 : 400
+    sendJson(res, status, { ok: false, error: `invalid window action: ${error?.message || error}` })
+    return
+  }
+  if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) {
+    sendJson(res, 400, { ok: false, error: 'invalid window action shape' })
+    return
+  }
+  const action = payload.action
+  if (action !== 'minimize' && action !== 'maximize') {
+    sendJson(res, 400, { ok: false, error: 'action must be minimize or maximize' })
+    return
+  }
+  try {
+    const result = controlWindow(action)
+    void appendDiag({
+      event: 'window-action',
+      source: 'host',
+      action,
+      ok: true,
+      state: result.state,
+      visible: result.visible === true,
+      platform: process.platform,
+    })
+    sendJson(res, 200, { ok: true, ...result })
+  } catch (error) {
+    const code = typeof error?.code === 'string' ? error.code : 'error'
+    const status = code === 'bad-request' ? 400 : code === 'unsupported' || code === 'no-window' ? 501 : 500
+    void appendDiag({
+      event: 'window-action',
+      source: 'host',
+      action,
+      ok: false,
+      code,
+      error: String(error?.message || error),
+      platform: process.platform,
+    })
+    sendJson(res, status, {
+      ok: false,
+      code,
+      error: String(error?.message || error),
+    })
+  }
+}
+
 async function handle(req, res) {
   if (req.method === 'GET' || req.method === 'HEAD') {
     if (req.method === 'HEAD') {
@@ -299,9 +383,29 @@ export function apply(ctx) {
           })
         },
       })
+      const disposeWindow = scope.webServer.register({
+        kind: 'exact',
+        path: WINDOW_ROUTE,
+        auth: 'required',
+        handler: (req, res) => {
+          Promise.resolve(handleWindow(req, res)).catch((error) => {
+            try {
+              scope.logger?.warn?.(`[wheel-menu] window route failed: ${error?.stack || error}`)
+            } catch { /* ignore */ }
+            sendJson(res, 500, { ok: false, error: 'window control failed' })
+          })
+        },
+      })
+      void appendDiag({
+        event: 'host-apply',
+        platform: process.platform,
+        windowRoute: WINDOW_ROUTE,
+        windowSupported: supportsWindowControl(),
+      })
       return () => {
         try { disposeState() } catch { /* ignore */ }
         try { disposeDiag() } catch { /* ignore */ }
+        try { disposeWindow() } catch { /* ignore */ }
       }
     }, 'wheel-menu: state routes')
   })

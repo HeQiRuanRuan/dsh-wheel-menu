@@ -16,9 +16,11 @@ window.__ModuleLoader__.load({
 
     const NS = 'wheelMenu'
     const API = '/dsh-wheel-menu/state'
+    const WINDOW_API = '/dsh-wheel-menu/window'
     const STORAGE_KEY = 'dsh.wheel-menu.config.v1'
+    const LEGACY_HISTORY_KEY = 'dsh.wheel-menu.conversation-history.v1'
     const OPEN_CLASS = 'dsh-wheel-menu-open'
-    const VERSION = '1.2.0'
+    const VERSION = '1.4.0'
     const CELL_COUNT = 24
     const INNER_COUNT = 8
     const OUTER_COUNT = 16
@@ -26,17 +28,45 @@ window.__ModuleLoader__.load({
       'empty',
       'command',
       'panel',
+      'pluginRef',
       'shortcut',
       'dshShortcut',
       'custom',
-      'previousConversation',
-      'nextConversation',
+      'permission',
+      'mode',
+      'windowMinimize',
+      'windowMaximize',
     ]
-    const NAV_BACK = 'previousConversation'
-    const NAV_FORWARD = 'nextConversation'
+    const BUILTIN_COMMANDS = {
+      goal: { definitionId: '@deepseek-ai/dsh-command-goal', en: 'goal', zh: '目标' },
+      plan: { definitionId: '@deepseek-ai/dsh-plan-mode', en: 'plan', zh: '计划' },
+      feedback: { definitionId: '@deepseek-ai/dsh-command-feedback', en: 'feedback', zh: '反馈' },
+      compact: { definitionId: '@deepseek-ai/dsh-command-compact', en: 'compact', zh: '压缩' },
+      permission: { definitionId: '@deepseek-ai/dsh-permission-presets', en: 'permission', zh: '权限' },
+      export: { definitionId: '@deepseek-ai/dsh-session-log-export', en: 'export', zh: '导出' },
+    }
+    const BUILTIN_BY_DEFINITION = new Map(
+      Object.entries(BUILTIN_COMMANDS).map(([key, command]) => [command.definitionId, key]),
+    )
+    const BUILTIN_BY_NAME = new Map(
+      Object.entries(BUILTIN_COMMANDS).map(([key, command]) => [command.en, key]),
+    )
+    const BUILTIN_PRESETS = {
+      'read-only': { key: 'preset.readOnly', name: 'Read Only' },
+      'workspace-write': { key: 'preset.workspaceWrite', name: 'Workspace Write' },
+      'danger-full-access': { key: 'preset.fullAccess', name: 'Full access' },
+      auto: { key: 'preset.auto', name: 'Auto review' },
+    }
+    const BUILTIN_MODES = {
+      standard: { nameKey: 'mode.standard', descriptionKey: 'mode.desc.standard' },
+      chat: { nameKey: 'mode.chat', descriptionKey: 'mode.desc.chat' },
+      ptc: { nameKey: 'mode.ptc', descriptionKey: 'mode.desc.ptc' },
+      minimal: { nameKey: 'mode.minimal', descriptionKey: 'mode.desc.minimal' },
+      cordis: { nameKey: 'mode.cordis', descriptionKey: 'mode.desc.cordis' },
+    }
+    const PLUGIN_PACKAGE = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/u
+    const WINDOW_TYPES = new Set(['windowMinimize', 'windowMaximize'])
     const DEFAULT_TRIGGER = { enabled: true, dragThreshold: 8, deadZone: 58, size: 440 }
-    const HISTORY_LIMIT = 10
-    const HISTORY_KEY = 'dsh.wheel-menu.conversation-history.v1'
     const DRAG_START_DISTANCE = 6
 
     /* ------------------------------------------------------------------ */
@@ -95,18 +125,12 @@ window.__ModuleLoader__.load({
       'settings.typeShortcut': 'Custom shortcut',
       'settings.typeDshShortcut': 'DSH shortcut',
       'settings.typeCustom': 'Custom command',
+      'settings.quickCommandType': 'Quick command',
+      'settings.quickSwitchType': 'Quick switch',
       'settings.typeShortcutGroup': 'Shortcut',
-      'settings.typeConversationGroup': 'Choose conversation',
       'settings.shortcutModeLabel': 'Shortcut type',
-      'settings.conversationModeLabel': 'Direction',
-      'settings.typePreviousConversation': 'Previous conversation',
-      'settings.typeNextConversation': 'Next conversation',
-      'settings.historyNote':
-        'The wheel records up to 10 conversations you open in this browser. A previous-conversation cell steps back through those records like a browser Back button; a next-conversation cell steps forward again after you went back. Switching a conversation from the wheel does not add a new record.',
-      'settings.historyBackSteps': 'You can go back {n} more step(s) through the recorded conversations.',
-      'settings.historyForwardSteps': 'You can go forward {n} more step(s) through the recorded conversations.',
-      'settings.historyNoPrevious': 'No earlier conversation is recorded yet.',
-      'settings.historyNoNext': 'This is already the latest recorded conversation.',
+      'settings.commandModeLabel': 'Command type',
+      'settings.switchModeLabel': 'Switch type',
       'settings.dragSwapHint': 'Drag a configured cell onto another cell to swap their positions.',
       'settings.dragChipHint': 'drop on a cell',
       'settings.save': 'Save',
@@ -135,7 +159,8 @@ window.__ModuleLoader__.load({
       'settings.commandsAllFill': 'All commands are filled into the input box for confirmation.',
       'settings.triggerDialogTitle': 'Wheel trigger',
       'settings.triggerDialogSubtitle': 'Changes save automatically.',
-      'settings.configSubtitle': 'Hold the right mouse button and drag to open the wheel. Every command is only filled into the composer for you to confirm; plugin pages open immediately.',
+      'settings.configSubtitle':
+        'Hold the right mouse button and drag to open the wheel. Quick command fills commands and custom text into the composer for you to confirm, or inserts a plugin mention; plugin pages, Quick switch branches, and window actions run on release.',
       'wheel.idleTitle': 'Drag to choose',
       'wheel.idleHint': 'Release to close',
       'wheel.emptyTitle': 'Empty cell',
@@ -144,11 +169,6 @@ window.__ModuleLoader__.load({
       'wheel.panelKind': 'Plugin page',
       'wheel.shortcutKind': 'Shortcut',
       'wheel.customKind': 'Custom command',
-      'wheel.conversationKind': 'Conversation',
-      'wheel.previousHint': 'Release to go back one conversation',
-      'wheel.nextHint': 'Release to go forward one conversation',
-      'wheel.previousShort': 'Prev',
-      'wheel.nextShort': 'Next',
       'wheel.fill': 'Release to fill · nothing runs',
       'wheel.trigger': 'Release to trigger',
       'wheel.open': 'Release to open',
@@ -171,12 +191,127 @@ window.__ModuleLoader__.load({
       'toast.panelOpened': 'Opened {name}',
       'toast.panelFailed': 'Could not open {name}: {error}',
       'toast.remoteUnavailable': 'The command catalog service is not available in this window.',
-      'toast.historyBack': 'Went back to the previous conversation',
-      'toast.historyForward': 'Went forward to the next conversation',
-      'toast.historyBackEdge': 'There is no earlier conversation in the history.',
-      'toast.historyForwardEdge': 'This is already the latest conversation in the history.',
-      'toast.historyUnavailable': 'Conversation navigation is not available in this window.',
-      'toast.historyFailed': 'Could not switch conversation: {error}',
+      'command.label.goal': 'Goal',
+      'command.label.plan': 'Plan',
+      'command.label.feedback': 'Feedback',
+      'command.label.compact': 'Compact',
+      'command.label.permission': 'Permission',
+      'command.label.export': 'Export',
+      'command.desc.goal': 'Set or view the goal for a long-running task',
+      'command.desc.plan': 'Enter or leave plan mode',
+      'command.desc.feedback': 'Record feedback about this session',
+      'command.desc.compact': 'Compact older conversation history',
+      'command.desc.permission': 'Switch the permission preset (sandbox mode + approval policy)',
+      'command.desc.export': 'Download this Session log as a ZIP archive',
+      'settings.commandMentionButton': '＋ @ plugin',
+      'settings.commandMentionSearch': 'Search installed plugins to mention',
+      'settings.commandMentionEmpty': 'No installed plugin is available to mention.',
+      'settings.commandMentionNote':
+        'Inserts a plugin reference into the text. When the text is sent, the agent receives the referenced plugin metadata.',
+      'settings.permissionType': 'Switch permission',
+      'settings.permissionList': 'Permission presets',
+      'settings.permissionLoading': 'Loading permission presets…',
+      'settings.permissionEmpty': 'No permission preset is available in this window.',
+      'settings.permissionError': 'The permission presets could not be loaded: {error}',
+      'settings.permissionUnavailable': 'Not offered by the current Host',
+      'settings.permissionNeedSession':
+        'Open a conversation to see the current permission; the wheel switches the open conversation’s preset.',
+      'settings.permissionCurrent': 'Current permission: {name}',
+      'settings.permissionCurrentShort': 'Current',
+      'settings.permissionCurrentUnknown': 'Current permission: unavailable',
+      'settings.permissionNote':
+        'Switching takes effect immediately for the current conversation. The wheel bypasses the composer and DSH’s own permission confirmation.',
+      'settings.permissionDangerNote':
+        'The wheel switches permissions without DSH’s own risk confirmation, including Full access and Auto review. Configure these presets deliberately.',
+      'settings.modeType': 'Switch mode',
+      'settings.modeList': 'Modes',
+      'settings.modeLoading': 'Loading modes…',
+      'settings.modeEmpty': 'No mode is available in this window.',
+      'settings.modeError': 'The modes could not be loaded: {error}',
+      'settings.modeUnavailable': 'Not offered by the current Host',
+      'settings.modeNeedSession':
+        'Open a conversation to see the current mode; the wheel switches the open conversation’s mode.',
+      'settings.modeCurrent': 'Current mode: {name}',
+      'settings.modeCurrentShort': 'Current',
+      'settings.modeCurrentUnknown': 'Current mode: unavailable',
+      'settings.modeLockedNote':
+        'This conversation has already started under its mode, so the mode can no longer change. The cell can still be used for a new conversation.',
+      'settings.modeNote':
+        'Switching takes effect immediately for the current conversation before its first turn. The wheel skips the composer and its confirmation.',
+      'mode.standard': 'Standard mode',
+      'mode.chat': 'Chat mode',
+      'mode.ptc': 'PTC mode',
+      'mode.minimal': 'Minimal mode',
+      'mode.cordis': 'Creator mode',
+      'mode.desc.standard':
+        'Work with code, files, and information. Suitable for most tasks, with search, editing, terminal commands, and other tools available as needed.',
+      'mode.desc.chat':
+        'A conversation close to DeepSeek Chat on the web. It searches the web and reads links as needed, and does not read or change files or run commands.',
+      'mode.desc.ptc':
+        'Includes all Standard mode capabilities. Better suited to tasks that call tools in batches and then filter, organize, deduplicate, count, or summarize the results.',
+      'mode.desc.minimal':
+        'The agent uses a terminal and image reading, with context compaction. Useful for testing and comparing its basic performance.',
+      'mode.desc.cordis':
+        'Customize DSH through conversation. Let the agent write plugins that add features or UI, or combine tools and prompts to create your own mode.',
+      'preset.readOnly': 'Read Only',
+      'preset.workspaceWrite': 'Workspace Write',
+      'preset.fullAccess': 'Full access',
+      'preset.auto': 'Auto review',
+      'preset.autoDescription':
+        'Run without a sandbox; an experimental same-model review runs before every native tool call and PTC inner call.',
+      'preset.custom': 'Custom',
+      'settings.pluginRefType': 'Plugin mention (@ plugin)',
+      'settings.pluginRefList': 'Installed plugins',
+      'settings.pluginRefSearch': 'Search plugins',
+      'settings.pluginRefLoading': 'Reading installed plugins…',
+      'settings.pluginRefEmpty': 'No installed plugin is available to mention.',
+      'settings.pluginRefError': 'Installed plugins could not be read: {error}',
+      'settings.pluginRefManual': 'Plugin package name',
+      'settings.pluginRefManualHint':
+        'If a plugin is missing from the list, type its package name (for example, dsh-wheel-menu).',
+      'settings.pluginRefUnavailable': 'This plugin is not installed in the current profile.',
+      'settings.pluginRefUnsupported': 'Plugin mentions are not available in this window.',
+      'settings.pluginRefInvalid': 'Enter a valid npm package name.',
+      'settings.pluginRefNote':
+        'Release to insert an @plugin reference into the composer. The agent receives the plugin metadata with the message; nothing is sent automatically.',
+      'settings.typeWindowGroup': 'Window',
+      'settings.windowModeLabel': 'Window action',
+      'settings.typeWindowMinimize': 'Minimize the DSH window',
+      'settings.typeWindowMaximize': 'Maximize / restore the DSH window',
+      'settings.windowNote':
+        'Window control works only in the Windows DSH Desktop app. In the Web GUI the cell reports that it is unavailable.',
+      'wheel.permissionKind': 'Permission',
+      'wheel.modeKind': 'Mode',
+      'wheel.pluginRefKind': 'Plugin mention',
+      'wheel.windowKind': 'Window',
+      'wheel.permissionHint': 'Release to switch permission',
+      'wheel.modeHint': 'Release to switch mode',
+      'wheel.pluginRefHint': 'Release to insert @plugin',
+      'wheel.windowHint': 'Release to control the window',
+      'toast.permissionSwitched': 'Switched the permission to “{name}”',
+      'toast.permissionAlready': 'The permission is already “{name}”',
+      'toast.permissionFailed': 'Could not switch the permission: {error}',
+      'toast.permissionUnavailable': 'Permission switching is not available in this window.',
+      'toast.modeSwitched': 'Switched the mode to “{name}”',
+      'toast.modeAlready': 'The mode is already “{name}”',
+      'toast.modeFailed': 'Could not switch the mode: {error}',
+      'toast.modeUnavailable': 'Mode switching is not available in this window.',
+      'toast.modeLocked':
+        'This conversation has already started under its mode, so its mode can no longer change.',
+      'toast.modeNeedSession': 'Open a conversation before switching modes.',
+      'toast.pluginInserted': 'Inserted @{name} into the composer',
+      'toast.pluginInsertedLegacy':
+        'Filled @{name} into the composer — press Enter to send it (nothing ran automatically)',
+      'toast.pluginInsertFailed': 'Could not insert @{name} into the composer: {error}',
+      'toast.pluginUnavailable': 'This plugin is no longer installed in the current profile.',
+      'toast.pluginInsertUnavailable': 'Plugin mentions are not available in this window.',
+      'toast.windowMinimized': 'Minimized the DSH window',
+      'toast.windowMaximized': 'Maximized the DSH window',
+      'toast.windowRestored': 'Restored the DSH window',
+      'toast.windowUnsupported': 'Window control works only in the Windows DSH Desktop app.',
+      'toast.windowNotFound':
+        'No DSH window was found to control. Open or restore the DSH Desktop window and try again.',
+      'toast.windowFailed': 'Could not control the DSH window: {error}',
     }
 
     const ZH = {
@@ -230,18 +365,12 @@ window.__ModuleLoader__.load({
       'settings.typeShortcut': '自定义快捷键',
       'settings.typeDshShortcut': 'DSH 快捷键',
       'settings.typeCustom': '自定义命令',
+      'settings.quickCommandType': '便捷命令',
+      'settings.quickSwitchType': '便捷切换',
       'settings.typeShortcutGroup': '快捷键',
-      'settings.typeConversationGroup': '选择对话',
       'settings.shortcutModeLabel': '快捷键类型',
-      'settings.conversationModeLabel': '对话方向',
-      'settings.typePreviousConversation': '回到上一个对话',
-      'settings.typeNextConversation': '回到下一个对话',
-      'settings.historyNote':
-        '轮盘会在当前浏览器中记录最近打开的 10 个对话。选中「回到上一个对话」会像浏览器的后退一样沿记录回退；回退之后，「回到下一个对话」可以再返回之后访问的对话。通过轮盘切回的对话不会再被记录一次。',
-      'settings.historyBackSteps': '当前还可回退 {n} 步。',
-      'settings.historyForwardSteps': '当前还可前进 {n} 步。',
-      'settings.historyNoPrevious': '还没有更早的对话记录。',
-      'settings.historyNoNext': '当前已经是最新的对话记录。',
+      'settings.commandModeLabel': '命令类型',
+      'settings.switchModeLabel': '切换类型',
       'settings.dragSwapHint': '按住任意已配置的格子拖到另一个格子，即可交换两者的位置。',
       'settings.dragChipHint': '拖到目标格松开',
       'settings.save': '保存',
@@ -270,7 +399,8 @@ window.__ModuleLoader__.load({
       'settings.commandsAllFill': '所有命令都会填入输入框，确认后按 Enter 运行。',
       'settings.triggerDialogTitle': '轮盘触发方式',
       'settings.triggerDialogSubtitle': '更改会自动保存。',
-      'settings.configSubtitle': '按住鼠标右键拖动展开轮盘。所有命令都只会填入输入框，确认后按 Enter 运行；插件页面会立即打开。',
+      'settings.configSubtitle':
+        '按住鼠标右键拖动展开轮盘。「便捷命令」把命令和自定义文本填入输入框，确认后按 Enter 运行，或插入插件引用；插件页面、「便捷切换」和窗口控制会在松开时执行。',
       'wheel.idleTitle': '拖动选择',
       'wheel.idleHint': '松开关闭',
       'wheel.emptyTitle': '空白格',
@@ -279,11 +409,6 @@ window.__ModuleLoader__.load({
       'wheel.panelKind': '插件页面',
       'wheel.shortcutKind': '快捷键',
       'wheel.customKind': '自定义命令',
-      'wheel.conversationKind': '对话',
-      'wheel.previousHint': '松开回到上一个对话',
-      'wheel.nextHint': '松开回到下一个对话',
-      'wheel.previousShort': '上一对话',
-      'wheel.nextShort': '下一对话',
       'wheel.fill': '松手填入 · 不会执行',
       'wheel.trigger': '松开触发',
       'wheel.open': '松开打开',
@@ -305,12 +430,108 @@ window.__ModuleLoader__.load({
       'toast.panelOpened': '已打开 {name}',
       'toast.panelFailed': '无法打开 {name}：{error}',
       'toast.remoteUnavailable': '当前窗口没有可用的命令目录服务。',
-      'toast.historyBack': '已回到上一个对话',
-      'toast.historyForward': '已回到下一个对话',
-      'toast.historyBackEdge': '没有更早的对话记录了，不能再回到上一个对话。',
-      'toast.historyForwardEdge': '当前已经是最新的对话记录，不能再回到下一个对话。',
-      'toast.historyUnavailable': '当前窗口无法切换对话。',
-      'toast.historyFailed': '切换对话失败：{error}',
+      'command.label.goal': '目标',
+      'command.label.plan': '计划',
+      'command.label.feedback': '反馈',
+      'command.label.compact': '压缩',
+      'command.label.permission': '权限',
+      'command.label.export': '下载日志',
+      'command.desc.goal': '设置或查看长期任务目标',
+      'command.desc.plan': '进入或退出计划模式',
+      'command.desc.feedback': '发送关于当前会话的反馈',
+      'command.desc.compact': '压缩以上对话内容',
+      'command.desc.permission': '切换权限预设（沙箱模式与审批策略）',
+      'command.desc.export': '将当前会话内容导出为 ZIP',
+      'settings.commandMentionButton': '＋ @ 插件',
+      'settings.commandMentionSearch': '搜索要 @ 的已安装插件',
+      'settings.commandMentionEmpty': '没有可 @ 的已安装插件。',
+      'settings.commandMentionNote': '把插件引用插入到当前文本；发送后，智能体会收到被引用插件的信息。',
+      'settings.permissionType': '切换权限',
+      'settings.permissionList': '权限预设',
+      'settings.permissionLoading': '正在载入权限预设…',
+      'settings.permissionEmpty': '当前窗口没有可用的权限预设。',
+      'settings.permissionError': '权限预设加载失败：{error}',
+      'settings.permissionUnavailable': '当前 Host 未提供此预设',
+      'settings.permissionNeedSession': '请先打开一个对话，才能查看当前权限并由轮盘切换。',
+      'settings.permissionCurrent': '当前权限：{name}',
+      'settings.permissionCurrentShort': '当前',
+      'settings.permissionCurrentUnknown': '当前权限：不可用',
+      'settings.permissionNote': '切换会立即作用于当前对话；轮盘不会经过输入框，也不会弹出 DSH 自带的权限确认。',
+      'settings.permissionDangerNote': '通过轮盘切换权限不会经过 DSH 自带的风险确认，完全权限和自动审查会直接生效；请只在不会误触的格子上配置。',
+      'settings.modeType': '切换模式',
+      'settings.modeList': '可用模式',
+      'settings.modeLoading': '正在载入模式…',
+      'settings.modeEmpty': '当前窗口没有可用的模式。',
+      'settings.modeError': '模式加载失败：{error}',
+      'settings.modeUnavailable': '当前 Host 未提供此模式',
+      'settings.modeNeedSession': '请先打开一个对话，才能查看当前模式并由轮盘切换。',
+      'settings.modeCurrent': '当前模式：{name}',
+      'settings.modeCurrentShort': '当前',
+      'settings.modeCurrentUnknown': '当前模式：不可用',
+      'settings.modeLockedNote': '当前对话已在所选模式下开始，模式不能再更改；该格仍可用于新对话。',
+      'settings.modeNote': '切换会立即作用于当前对话；轮盘会跳过输入框和确认步骤。',
+      'mode.standard': '标准模式',
+      'mode.chat': '聊天模式',
+      'mode.ptc': 'PTC 模式',
+      'mode.minimal': '极简模式',
+      'mode.cordis': '创造模式',
+      'mode.desc.standard': '处理代码、文件和资料，适合大多数任务。Agent 会按需使用检索、编辑和终端等工具。',
+      'mode.desc.chat': '接近 DeepSeek 网页端的对话体验：按需联网搜索、阅读链接后作答。不读写文件，也不运行命令。',
+      'mode.desc.ptc': '包含标准模式的所有能力，更适合批量调用工具，并对结果进行筛选、整理、去重、统计或汇总的任务。',
+      'mode.desc.minimal': 'Agent 使用终端和图片读取工具，并支持上下文压缩，适合测试和对比其基础表现。',
+      'mode.desc.cordis': '用对话定制 DSH：让 Agent 编写插件，添加新功能或界面；也能组合工具和提示词，创建自己的模式。',
+      'preset.readOnly': '仅可查看',
+      'preset.workspaceWrite': '工作区内修改',
+      'preset.fullAccess': '完全权限',
+      'preset.auto': '自动审查',
+      'preset.autoDescription': '无沙箱运行；每次原生工具调用和 PTC 内层调用前由同一模型进行实验性审查。',
+      'preset.custom': '自定义',
+      'settings.pluginRefType': '插件引用（@插件）',
+      'settings.pluginRefList': '已安装的插件',
+      'settings.pluginRefSearch': '搜索插件',
+      'settings.pluginRefLoading': '正在读取已安装的插件…',
+      'settings.pluginRefEmpty': '没有可 @ 的已安装插件。',
+      'settings.pluginRefError': '已安装插件读取失败：{error}',
+      'settings.pluginRefManual': '插件包名',
+      'settings.pluginRefManualHint': '如果列表里没有目标插件，可以直接填写包名（例如 dsh-wheel-menu）。',
+      'settings.pluginRefUnavailable': '当前 profile 中未安装此插件。',
+      'settings.pluginRefUnsupported': '当前窗口不支持插件引用。',
+      'settings.pluginRefInvalid': '请输入有效的 npm 包名。',
+      'settings.pluginRefNote': '松开后会把 @插件 引用插入输入框。发送消息时智能体会收到插件信息；不会自动发送。',
+      'settings.typeWindowGroup': '窗口',
+      'settings.windowModeLabel': '窗口动作',
+      'settings.typeWindowMinimize': '最小化 DSH 窗口',
+      'settings.typeWindowMaximize': '最大化 / 还原 DSH 窗口',
+      'settings.windowNote': '窗口控制仅在 Windows 版 DSH 桌面应用内可用；Web 界面会提示不可用。',
+      'wheel.permissionKind': '权限',
+      'wheel.modeKind': '模式',
+      'wheel.pluginRefKind': '插件引用',
+      'wheel.windowKind': '窗口',
+      'wheel.permissionHint': '松开切换权限',
+      'wheel.modeHint': '松开切换模式',
+      'wheel.pluginRefHint': '松开插入 @插件',
+      'wheel.windowHint': '松开控制窗口',
+      'toast.permissionSwitched': '已切换权限为「{name}」',
+      'toast.permissionAlready': '当前权限已是「{name}」',
+      'toast.permissionFailed': '切换权限失败：{error}',
+      'toast.permissionUnavailable': '当前窗口不支持切换权限。',
+      'toast.modeSwitched': '已切换模式为「{name}」',
+      'toast.modeAlready': '当前模式已是「{name}」',
+      'toast.modeFailed': '切换模式失败：{error}',
+      'toast.modeUnavailable': '当前窗口不支持切换模式。',
+      'toast.modeLocked': '当前对话已在所选模式下开始，不能再切换模式。',
+      'toast.modeNeedSession': '请先打开一个对话再切换模式。',
+      'toast.pluginInserted': '已在输入框插入 @{name}',
+      'toast.pluginInsertedLegacy': '已把 @{name} 填入输入框，按 Enter 发送（不会自动执行）',
+      'toast.pluginInsertFailed': '无法插入 @{name}：{error}',
+      'toast.pluginUnavailable': '该插件已不在当前 profile 中，无法引用。',
+      'toast.pluginInsertUnavailable': '当前窗口不支持插件引用。',
+      'toast.windowMinimized': '已最小化 DSH 窗口',
+      'toast.windowMaximized': '已最大化 DSH 窗口',
+      'toast.windowRestored': '已还原 DSH 窗口',
+      'toast.windowUnsupported': '窗口控制仅支持 Windows 版 DSH 桌面应用。',
+      'toast.windowNotFound': '找不到可控制的 DSH 窗口；请先打开或恢复 DSH 桌面窗口后再试。',
+      'toast.windowFailed': '窗口控制失败：{error}',
     }
 
     /* ------------------------------------------------------------------ */
@@ -405,11 +626,19 @@ window.__ModuleLoader__.load({
 
     function isEmptyCell(cell) {
       if (!cell || cell.type === 'empty') return true
-      if (cell.type === 'command' || cell.type === 'panel') return !cell.id
+      if (
+        cell.type === 'command' ||
+        cell.type === 'panel' ||
+        cell.type === 'pluginRef' ||
+        cell.type === 'permission' ||
+        cell.type === 'mode'
+      ) {
+        return !cell.id
+      }
       if (cell.type === 'shortcut') return normalizeShortcut(cell.keys) === null
       if (cell.type === 'dshShortcut') return typeof cell.id !== 'string' || cell.id === ''
       if (cell.type === 'custom') return customCellText(cell) === ''
-      if (cell.type === NAV_BACK || cell.type === NAV_FORWARD) return false
+      if (WINDOW_TYPES.has(cell.type)) return false
       return true
     }
 
@@ -439,8 +668,20 @@ window.__ModuleLoader__.load({
         const text = typeof raw.text === 'string' ? raw.text.slice(0, 4000) : ''
         return { type, text, label }
       }
-      if (type === NAV_BACK || type === NAV_FORWARD) {
+      if (WINDOW_TYPES.has(type)) {
         return { type, label }
+      }
+      if (type === 'permission') {
+        const id = typeof raw.id === 'string' ? raw.id.trim().slice(0, 100) : ''
+        return { type, id, label }
+      }
+      if (type === 'mode') {
+        const id = typeof raw.id === 'string' ? raw.id.trim().slice(0, 100) : ''
+        return { type, id, label }
+      }
+      if (type === 'pluginRef') {
+        const id = typeof raw.id === 'string' ? raw.id.trim().slice(0, 300) : ''
+        return { type, id, label }
       }
       const id = typeof raw.id === 'string' ? raw.id.trim().slice(0, 300) : ''
       const args = typeof raw.args === 'string' ? raw.args.slice(0, 2000) : ''
@@ -474,6 +715,11 @@ window.__ModuleLoader__.load({
       source: createStore({ status: 'loading', error: null }),
       save: createStore({ status: 'idle', error: null }),
       commands: createStore({ status: 'idle', sessionId: null, items: [], error: null }),
+      permissionCatalog: createStore({ status: 'idle', items: [], defaultPreset: null, error: null }),
+      permissionCurrent: createStore(null),
+      modeCatalog: createStore({ status: 'idle', items: [], error: null }),
+      modeCurrent: createStore({ value: null, selectable: null }),
+      plugins: createStore({ status: 'idle', items: [], error: null }),
       panels: createStore({ status: 'loading', items: [], error: null }),
       localeTick: createStore(0),
       toast: createStore(null),
@@ -489,8 +735,13 @@ window.__ModuleLoader__.load({
       saveRetryDone: false,
       toastTimer: null,
       commandsInFlight: null,
-      history: loadHistory(),
-      navigation: null,
+      permissionsInFlight: null,
+      modesInFlight: null,
+      pluginsInFlight: null,
+      permissionWatch: null,
+      modeWatch: null,
+      modeComposed: null,
+      modeComposedInFlight: null,
     }
 
     function langOf(ctx) {
@@ -527,6 +778,235 @@ window.__ModuleLoader__.load({
       if (typeof error === 'string') return error
       if (typeof error.message === 'string' && error.message !== '') return error.message
       return String(error)
+    }
+
+    function isChineseLocale() {
+      return /^zh/iu.test(runtime.lang)
+    }
+
+    function builtinCommandKey(command) {
+      if (!command || typeof command !== 'object') return undefined
+      if (typeof command.definitionId === 'string' && command.definitionId !== '') {
+        return BUILTIN_BY_DEFINITION.get(command.definitionId)
+      }
+      return typeof command.name === 'string' ? BUILTIN_BY_NAME.get(command.name) : undefined
+    }
+
+    function builtinFace(key) {
+      const command = BUILTIN_COMMANDS[key]
+      return {
+        builtinKey: key,
+        name: command.en,
+        label: translate('command.label.' + key),
+        description: translate('command.desc.' + key),
+        token: isChineseLocale() ? command.zh : command.en,
+      }
+    }
+
+    function commandFace(command) {
+      const empty = { builtinKey: undefined, name: '', label: '', description: '', token: '' }
+      if (!command || typeof command !== 'object') return empty
+      const key = builtinCommandKey(command)
+      if (key !== undefined) return builtinFace(key)
+      const name = typeof command.name === 'string' ? command.name : ''
+      return {
+        builtinKey: undefined,
+        name,
+        label: name,
+        description: typeof command.description === 'string' ? command.description : '',
+        token: name,
+      }
+    }
+
+    function commandFaceForCell(cell) {
+      const id = cell && typeof cell.id === 'string' ? cell.id : ''
+      if (id === '') return commandFace(null)
+      const command = runtime.commands.get().items.find(item => item.name === id)
+      if (command !== undefined) return commandFace(command)
+      const key = BUILTIN_BY_NAME.get(id)
+      if (key !== undefined) return builtinFace(key)
+      return { builtinKey: undefined, name: id, label: id, description: '', token: id }
+    }
+
+    function commandSearchText(command) {
+      const face = commandFace(command)
+      const values = [
+        command && command.name,
+        command && command.description,
+        command && command.input && command.input.hint,
+        face.label,
+        face.description,
+        face.token,
+      ]
+      if (face.builtinKey !== undefined) {
+        const key = face.builtinKey
+        values.push(
+          EN['command.label.' + key],
+          ZH['command.label.' + key],
+          EN['command.desc.' + key],
+          ZH['command.desc.' + key],
+          BUILTIN_COMMANDS[key].en,
+          BUILTIN_COMMANDS[key].zh,
+        )
+      }
+      return values.filter(value => typeof value === 'string' && value !== '').join(' ').toLowerCase()
+    }
+
+    function localizedText(value) {
+      if (typeof value === 'string') return value
+      if (value === null || typeof value !== 'object') return ''
+      try {
+        const resolve = runtime.ctx && runtime.ctx.locale && runtime.ctx.locale.resolveText
+        if (typeof resolve === 'function') {
+          const text = resolve.call(runtime.ctx.locale, value)
+          if (typeof text === 'string' && text !== '') return text
+        }
+      } catch {
+        // fall through to the local resolver
+      }
+      if (isChineseLocale() && typeof value.zh === 'string' && value.zh !== '') return value.zh
+      if (typeof value.en === 'string' && value.en !== '') return value.en
+      for (const key of Object.keys(value)) {
+        if (typeof value[key] === 'string' && value[key] !== '') return value[key]
+      }
+      return ''
+    }
+
+    function displayPresetName(name) {
+      if (typeof name !== 'string' || name === '') return ''
+      if (!/^[a-z0-9]+(-[a-z0-9]+)*$/u.test(name)) return name
+      return name
+        .split('-')
+        .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+        .join(' ')
+    }
+
+    function permissionLabel(value, hostName) {
+      const current = typeof value === 'string' ? value : ''
+      if (current === 'custom') return translate('preset.custom')
+      const builtin = BUILTIN_PRESETS[current]
+      const name = typeof hostName === 'string' && hostName !== '' ? hostName : current
+      if (builtin !== undefined) {
+        if (name === current || name === builtin.name) return translate(builtin.key)
+        return displayPresetName(name)
+      }
+      return displayPresetName(name)
+    }
+
+    function permissionDescription(option) {
+      if (!option || typeof option !== 'object') return ''
+      if (option.value === 'auto' && (typeof option.description !== 'string' || option.description === '')) {
+        return translate('preset.autoDescription')
+      }
+      return typeof option.description === 'string' ? option.description : ''
+    }
+
+    function permissionCurrentLabel(currentValue) {
+      const value = typeof currentValue === 'string' ? currentValue : ''
+      if (value === '') return ''
+      const option = runtime.permissionCatalog.get().items.find(item => item.value === value)
+      return permissionLabel(value, option ? option.name : value)
+    }
+
+    function permissionPresetLabel(value) {
+      const preset = typeof value === 'string' ? value : ''
+      if (preset === '') return ''
+      const option = runtime.permissionCatalog.get().items.find(item => item.value === preset)
+      return permissionLabel(preset, option ? option.name : preset)
+    }
+
+    function modeName(value, hostName) {
+      const id = typeof value === 'string' ? value : ''
+      if (id === '') return ''
+      if (typeof hostName === 'string' && hostName !== '') return hostName
+      const builtin = BUILTIN_MODES[id]
+      if (builtin !== undefined) return translate(builtin.nameKey)
+      return displayPresetName(id)
+    }
+
+    function modeOptionName(option) {
+      if (option === null || typeof option !== 'object') return ''
+      return modeName(option.id, option.name)
+    }
+
+    function modeDescription(option) {
+      if (option === null || typeof option !== 'object') return ''
+      if (typeof option.description === 'string' && option.description !== '') return option.description
+      const builtin = BUILTIN_MODES[option.id]
+      if (builtin !== undefined && (option.name === undefined || option.name === null || option.name === '')) {
+        return translate(builtin.descriptionKey)
+      }
+      return ''
+    }
+
+    function modeLabelForId(value) {
+      const id = typeof value === 'string' ? value : ''
+      if (id === '') return ''
+      const option = runtime.modeCatalog.get().items.find(item => item.id === id)
+      return option !== undefined ? modeOptionName(option) : modeName(id)
+    }
+
+    function codingToolsEnabled() {
+      try {
+        const ctx = runtime.ctx
+        const forms = ctx && typeof ctx.get === 'function' ? ctx.get('configForms') : undefined
+        if (!forms) return true
+        const tools = forms.developerTools && forms.developerTools.enabled
+        if (tools && typeof tools.getSnapshot === 'function') {
+          const value = tools.getSnapshot()
+          if (typeof value === 'boolean') return value
+        }
+        const form = typeof forms.get === 'function' ? forms.get('ui-settings') : undefined
+        const snapshot = form && typeof form.getSnapshot === 'function' ? form.getSnapshot() : undefined
+        const enabled = snapshot && snapshot.value && typeof snapshot.value.enabled === 'boolean'
+          ? snapshot.value.enabled
+          : undefined
+        return enabled !== false
+      } catch {
+        return true
+      }
+    }
+
+    function modeOffered(option) {
+      if (option === null || typeof option !== 'object') return false
+      if (option.id !== 'ptc' && option.id !== 'minimal') return true
+      if (typeof option.name === 'string' && option.name !== '') return true
+      return codingToolsEnabled()
+    }
+
+    function escapeMentionLabel(label) {
+      return String(label).replace(/[\\\]]/gu, match => '\\' + match)
+    }
+
+    function pluginMentionText(plugin) {
+      let packageName = ''
+      let label = ''
+      if (typeof plugin === 'string') {
+        packageName = plugin
+        label = plugin
+      } else if (plugin && typeof plugin === 'object') {
+        packageName = typeof plugin.id === 'string' ? plugin.id : ''
+        label = typeof plugin.title === 'string' && plugin.title.trim() !== '' ? plugin.title.trim() : packageName
+      }
+      if (!PLUGIN_PACKAGE.test(packageName)) return ''
+      return '@[' + escapeMentionLabel(label) + '](dsh-plugin:' + packageName + ')'
+    }
+
+    function appendMentionText(current, mention) {
+      if (mention === '') return typeof current === 'string' ? current : ''
+      if (typeof current !== 'string' || current === '') return mention
+      return /\s$/u.test(current) ? current + mention : current + ' ' + mention
+    }
+
+    function pluginById(id) {
+      if (typeof id !== 'string' || id === '') return undefined
+      return runtime.plugins.get().items.find(plugin => plugin.id === id)
+    }
+
+    function pluginDisplayTitle(id, fallback) {
+      const plugin = pluginById(id)
+      if (plugin !== undefined && plugin.title !== '') return plugin.title
+      return typeof fallback === 'string' && fallback !== '' ? fallback : id
     }
 
     const reportedDiagnostics = new Set()
@@ -690,13 +1170,19 @@ window.__ModuleLoader__.load({
       const configured = cell && typeof cell.label === 'string' ? cell.label.trim() : ''
       if (configured !== '') return configured
       if (cell.type === 'command') {
+        const face = commandFaceForCell(cell)
         const args = typeof cell.args === 'string' ? cell.args.trim() : ''
-        return '/' + cell.id + (args !== '' ? ' ' + args : '')
+        return '/' + face.token + (args !== '' ? ' ' + args : '')
       }
       if (cell.type === 'panel') {
         const panel = panelById(cell.id)
         return panel ? panel.label : cell.id
       }
+      if (cell.type === 'pluginRef') return pluginDisplayTitle(cell.id, cell.id)
+      if (cell.type === 'permission') return permissionPresetLabel(cell.id) || cell.id
+      if (cell.type === 'mode') return modeLabelForId(cell.id) || cell.id
+      if (cell.type === 'windowMinimize') return translate('settings.typeWindowMinimize')
+      if (cell.type === 'windowMaximize') return translate('settings.typeWindowMaximize')
       if (cell.type === 'shortcut') return formatShortcut(cell.keys)
       if (cell.type === 'dshShortcut') {
         const entry = shortcutEntryById(cell.id)
@@ -707,8 +1193,6 @@ window.__ModuleLoader__.load({
         if (text === '') return translate('wheel.emptyTitle')
         return text.length > 12 ? text.slice(0, 11) + '…' : text
       }
-      if (cell.type === NAV_BACK) return translate('settings.typePreviousConversation')
-      if (cell.type === NAV_FORWARD) return translate('settings.typeNextConversation')
       return translate('wheel.emptyTitle')
     }
 
@@ -716,10 +1200,13 @@ window.__ModuleLoader__.load({
       if (isEmptyCell(cell)) return ''
       if (cell.type === 'command') return translate('wheel.commandKind')
       if (cell.type === 'panel') return translate('wheel.panelKind')
+      if (cell.type === 'pluginRef') return translate('wheel.pluginRefKind')
+      if (cell.type === 'permission') return translate('wheel.permissionKind')
+      if (cell.type === 'mode') return translate('wheel.modeKind')
+      if (WINDOW_TYPES.has(cell.type)) return translate('wheel.windowKind')
       if (cell.type === 'shortcut') return translate('wheel.shortcutKind')
       if (cell.type === 'dshShortcut') return translate('wheel.shortcutKind')
       if (cell.type === 'custom') return translate('wheel.customKind')
-      if (cell.type === NAV_BACK || cell.type === NAV_FORWARD) return translate('wheel.conversationKind')
       return ''
     }
 
@@ -727,31 +1214,37 @@ window.__ModuleLoader__.load({
       if (isEmptyCell(cell)) return ''
       const configured = cell && typeof cell.label === 'string' ? cell.label.trim() : ''
       if (configured !== '') return configured
-      if (cell.type === 'command') return '/' + cell.id
+      if (cell.type === 'command') return '/' + commandFaceForCell(cell).token
       if (cell.type === 'panel') {
         const panel = panelById(cell.id)
         return panel ? panel.label : cell.id
       }
+      if (cell.type === 'pluginRef') return pluginDisplayTitle(cell.id, cell.id)
+      if (cell.type === 'permission') return permissionPresetLabel(cell.id) || cell.id
+      if (cell.type === 'mode') return modeLabelForId(cell.id) || cell.id
+      if (cell.type === 'windowMinimize') return translate('settings.typeWindowMinimize')
+      if (cell.type === 'windowMaximize') return translate('settings.typeWindowMaximize')
       if (cell.type === 'shortcut') return formatShortcut(cell.keys)
       if (cell.type === 'dshShortcut') {
         const entry = shortcutEntryById(cell.id)
         return entry && typeof entry.label === 'string' && entry.label !== '' ? entry.label : cell.id
       }
       if (cell.type === 'custom') return customCellText(cell)
-      if (cell.type === NAV_BACK) return translate('wheel.previousShort')
-      if (cell.type === NAV_FORWARD) return translate('wheel.nextShort')
       return ''
     }
 
     /*
-     * The configuration dialog groups the six stored types into five actions:
-     * both shortcut types share the "shortcut" card and choose their own mode
-     * in a dropdown, and both conversation directions share "conversation".
+     * The configuration dialog groups the stored types into action cards:
+     * DSH commands, plugin mentions, and custom commands share "quickCommand";
+     * permission and mode switches share "quickSwitch"; both shortcut types
+     * share "shortcut"; and both window actions share "window".
      */
     function cellCategory(type) {
       if (type === 'shortcut' || type === 'dshShortcut') return 'shortcut'
-      if (type === NAV_BACK || type === NAV_FORWARD) return 'conversation'
-      if (type === 'command' || type === 'panel' || type === 'custom') return type
+      if (WINDOW_TYPES.has(type)) return 'window'
+      if (type === 'command' || type === 'pluginRef' || type === 'custom') return 'quickCommand'
+      if (type === 'permission' || type === 'mode') return 'quickSwitch'
+      if (type === 'panel') return 'panel'
       return 'empty'
     }
 
@@ -854,6 +1347,7 @@ window.__ModuleLoader__.load({
       reportDiag('config', { host: hostReachable, error, loaded: raw !== null })
       refreshPanels()
       maybeSeedPanels()
+      maybeSeedCommands()
     }
 
     function queueSave() {
@@ -1058,7 +1552,7 @@ window.__ModuleLoader__.load({
       }
     }
 
-    async function ensureCommands(sessionId) {
+    async function ensureCommands(sessionId, force = false) {
       const ctx = runtime.ctx
       if (!ctx) return
       if (!sessionId) {
@@ -1066,7 +1560,7 @@ window.__ModuleLoader__.load({
         return
       }
       const state = runtime.commands.get()
-      if (state.sessionId === sessionId && (state.status === 'ready' || state.status === 'loading')) return
+      if (!force && state.sessionId === sessionId && (state.status === 'ready' || state.status === 'loading')) return
       if (runtime.commandsInFlight === sessionId) return
       runtime.commandsInFlight = sessionId
       runtime.commands.set({ status: 'loading', sessionId, items: [], error: null })
@@ -1086,6 +1580,7 @@ window.__ModuleLoader__.load({
           .filter(command => command && typeof command.name === 'string' && command.name !== '')
           .map(command => ({
             name: command.name,
+            definitionId: typeof command.definitionId === 'string' ? command.definitionId : '',
             description: typeof command.description === 'string' ? command.description : '',
             input: command.input
               ? {
@@ -1108,151 +1603,281 @@ window.__ModuleLoader__.load({
       }
     }
 
+    function remoteService() {
+      try {
+        return runtime.ctx ? runtime.ctx.get('remote') : undefined
+      } catch {
+        return undefined
+      }
+    }
+
+    async function ensurePermissionCatalog(force) {
+      if (!runtime.ctx) return
+      const state = runtime.permissionCatalog.get()
+      if (!force && (state.status === 'loading' || state.status === 'ready' || state.status === 'unsupported')) return
+      if (runtime.permissionsInFlight) return
+      runtime.permissionsInFlight = true
+      runtime.permissionCatalog.set({ ...state, status: 'loading', error: null })
+      try {
+        const remote = remoteService()
+        const service = remote && remote.permissionPresets
+        if (!service || typeof service.catalog !== 'function') {
+          runtime.permissionCatalog.set({ status: 'unsupported', items: [], defaultPreset: null, error: null })
+          reportDiag('permission-catalog', { status: 'unsupported' })
+          return
+        }
+        const result = await service.catalog()
+        if (runtime.disposed) return
+        if (!result || result.ok !== true) {
+          throw new Error(result && result.error ? result.error.message : 'permissionPresets.catalog failed')
+        }
+        const value = result.value || {}
+        const items = (Array.isArray(value.options) ? value.options : [])
+          .filter(option => option && typeof option.value === 'string' && option.value !== '')
+          .map(option => ({
+            value: option.value,
+            name: typeof option.name === 'string' ? option.name : option.value,
+            description: typeof option.description === 'string' ? option.description : '',
+          }))
+        runtime.permissionCatalog.set({
+          status: 'ready',
+          items,
+          defaultPreset: typeof value.defaultPreset === 'string' ? value.defaultPreset : null,
+          error: null,
+        })
+        reportDiag('permission-catalog', { status: 'ready', count: items.length, values: items.map(item => item.value) })
+      } catch (failure) {
+        if (runtime.disposed) return
+        runtime.permissionCatalog.set({ status: 'error', items: state.items, defaultPreset: state.defaultPreset, error: textError(failure) })
+        reportDiag('permission-catalog', { status: 'error', error: textError(failure) })
+      } finally {
+        runtime.permissionsInFlight = null
+      }
+    }
+
+    async function ensureModeCatalog(force) {
+      if (!runtime.ctx) return
+      const state = runtime.modeCatalog.get()
+      if (!force && (state.status === 'loading' || state.status === 'ready' || state.status === 'unsupported')) return
+      if (runtime.modesInFlight) return
+      runtime.modesInFlight = true
+      runtime.modeCatalog.set({ ...state, status: 'loading', error: null })
+      try {
+        const remote = remoteService()
+        const service = remote && remote.agentPresets
+        if (!service || typeof service.list !== 'function') {
+          runtime.modeCatalog.set({ status: 'unsupported', items: [], error: null })
+          reportDiag('mode-catalog', { status: 'unsupported' })
+          return
+        }
+        const result = await service.list()
+        if (runtime.disposed) return
+        if (!result || result.ok !== true) {
+          const code = result && result.error ? result.error.code : ''
+          if (code === 'gateway/invocation-unavailable') {
+            runtime.modeCatalog.set({ status: 'unsupported', items: [], error: null })
+            reportDiag('mode-catalog', { status: 'unsupported' })
+            return
+          }
+          throw new Error(result && result.error ? result.error.message : 'agentPresets.list failed')
+        }
+        const value = result.value || {}
+        const presets = Array.isArray(value.presets) ? value.presets : []
+        const items = presets
+          .filter(preset => preset && typeof preset.id === 'string' && preset.id !== ''
+            && (preset.broken === undefined || preset.broken === null))
+          .map(preset => ({
+            id: preset.id,
+            ...(typeof preset.name === 'string' && preset.name !== '' ? { name: preset.name } : {}),
+            ...(typeof preset.description === 'string' && preset.description !== ''
+              ? { description: preset.description }
+              : {}),
+            isDefault: preset.isDefault === true,
+          }))
+        runtime.modeCatalog.set({ status: 'ready', items, error: null })
+        reportDiag('mode-catalog', { status: 'ready', count: items.length, ids: items.map(item => item.id) })
+      } catch (failure) {
+        if (runtime.disposed) return
+        runtime.modeCatalog.set({ status: 'error', items: state.items, error: textError(failure) })
+        reportDiag('mode-catalog', { status: 'error', error: textError(failure) })
+      } finally {
+        runtime.modesInFlight = null
+      }
+    }
+
+    async function ensurePlugins(force) {
+      if (!runtime.ctx) return
+      const state = runtime.plugins.get()
+      if (!force && (state.status === 'loading' || state.status === 'ready' || state.status === 'unsupported')) return
+      if (runtime.pluginsInFlight) return
+      runtime.pluginsInFlight = true
+      runtime.plugins.set({ ...state, status: 'loading', error: null })
+      try {
+        const remote = remoteService()
+        const manager = remote && remote.pluginManager
+        if (!manager || typeof manager.listBundles !== 'function') {
+          runtime.plugins.set({ status: 'unsupported', items: [], error: null })
+          reportDiag('plugins', { status: 'unsupported' })
+          return
+        }
+        const result = await manager.listBundles({})
+        if (runtime.disposed) return
+        if (!result || result.ok !== true) {
+          throw new Error(result && result.error ? result.error.message : 'pluginManager.listBundles failed')
+        }
+        const items = (Array.isArray(result.value) ? result.value : [])
+          .filter(bundle => bundle && bundle.installed === true && typeof bundle.name === 'string' && PLUGIN_PACKAGE.test(bundle.name))
+          .map(bundle => ({
+            id: bundle.name,
+            title: localizedText(bundle.meta && bundle.meta.title) || bundle.name,
+            description: localizedText(bundle.meta && bundle.meta.description),
+          }))
+          .sort((left, right) => left.title.localeCompare(right.title))
+        runtime.plugins.set({ status: 'ready', items, error: null })
+        reportDiag('plugins', { status: 'ready', count: items.length, ids: items.map(item => item.id) })
+      } catch (failure) {
+        if (runtime.disposed) return
+        runtime.plugins.set({ status: 'error', items: state.items, error: textError(failure) })
+        reportDiag('plugins', { status: 'error', error: textError(failure) })
+      } finally {
+        runtime.pluginsInFlight = null
+      }
+    }
+
+    function stopPermissionWatch() {
+      if (runtime.permissionWatch === null) return
+      try {
+        runtime.permissionWatch()
+      } catch {
+        // The session binding may already be gone.
+      }
+      runtime.permissionWatch = null
+    }
+
+    function watchPermission(sessionId) {
+      stopPermissionWatch()
+      runtime.permissionCurrent.set(null)
+      if (!runtime.ctx || typeof sessionId !== 'string' || sessionId === '') return
+      try {
+        const sessions = runtime.ctx.get('sessions')
+        const binding = sessions && typeof sessions.binding === 'function' ? sessions.binding(sessionId) : undefined
+        const face = binding && binding.session && binding.session.projections
+          ? binding.session.projections.faceOf('permissions')
+          : undefined
+        if (!face || typeof face.getSnapshot !== 'function') return
+        const update = () => {
+          try {
+            const value = face.getSnapshot()
+            runtime.permissionCurrent.set(value && typeof value.currentValue === 'string' ? value.currentValue : null)
+          } catch {
+            runtime.permissionCurrent.set(null)
+          }
+        }
+        update()
+        if (typeof face.subscribe === 'function') runtime.permissionWatch = face.subscribe(update)
+      } catch (failure) {
+        reportDiag('permission-current', { phase: 'error', error: textError(failure) })
+      }
+    }
+
+    function stopModeWatch() {
+      if (runtime.modeWatch === null) return
+      try {
+        runtime.modeWatch()
+      } catch {
+        // The session binding may already be gone.
+      }
+      runtime.modeWatch = null
+    }
+
+    async function ensureComposedMode(sessionId) {
+      if (runtime.modeComposedInFlight === sessionId) return
+      const remote = remoteService()
+      const service = remote && remote.agentPresets
+      if (!service || typeof service.composed !== 'function') return
+      runtime.modeComposedInFlight = sessionId
+      try {
+        const result = await service.composed(sessionId)
+        if (runtime.disposed || runtime.sessionId !== sessionId) return
+        if (!result || result.ok !== true) return
+        const value = typeof result.value === 'string' && result.value !== '' ? result.value : null
+        runtime.modeComposed = { sessionId, value }
+        const current = runtime.modeCurrent.get()
+        if (current.value === null && value !== null) runtime.modeCurrent.set({ ...current, value })
+      } catch {
+        // A read failure leaves the current mode unknown; the projection subscription retries.
+      } finally {
+        if (runtime.modeComposedInFlight === sessionId) runtime.modeComposedInFlight = null
+      }
+    }
+
+    function watchMode(sessionId) {
+      stopModeWatch()
+      runtime.modeComposed = null
+      runtime.modeCurrent.set({ value: null, selectable: null })
+      if (!runtime.ctx || typeof sessionId !== 'string' || sessionId === '') return
+      try {
+        const sessions = runtime.ctx.get('sessions')
+        const binding = sessions && typeof sessions.binding === 'function' ? sessions.binding(sessionId) : undefined
+        const projections = binding && binding.session ? binding.session.projections : undefined
+        const face = projections && typeof projections.faceOf === 'function'
+          ? projections.faceOf('agentPreset')
+          : undefined
+        if (!face || typeof face.getSnapshot !== 'function') return
+        const selectableFace = typeof projections.faceOf === 'function'
+          ? projections.faceOf('agentPresetSelectable')
+          : undefined
+        const update = () => {
+          try {
+            const raw = face.getSnapshot()
+            const rawSelectable = selectableFace && typeof selectableFace.getSnapshot === 'function'
+              ? selectableFace.getSnapshot()
+              : undefined
+            const recorded = typeof raw === 'string' && raw !== '' ? raw : null
+            const selectable = typeof rawSelectable === 'boolean' ? rawSelectable : null
+            const composed = runtime.modeComposed && runtime.modeComposed.sessionId === sessionId
+              ? runtime.modeComposed.value
+              : null
+            const shown = recorded !== null ? recorded : composed
+            const previous = runtime.modeCurrent.get()
+            if (previous.value !== shown || previous.selectable !== selectable) {
+              runtime.modeCurrent.set({ value: shown, selectable })
+            }
+            if (recorded === null) void ensureComposedMode(sessionId)
+          } catch {
+            runtime.modeCurrent.set({ value: null, selectable: null })
+          }
+        }
+        const stops = []
+        update()
+        if (typeof face.subscribe === 'function') stops.push(face.subscribe(update))
+        if (selectableFace && typeof selectableFace.subscribe === 'function') {
+          stops.push(selectableFace.subscribe(update))
+        }
+        runtime.modeWatch = () => {
+          for (const stop of stops) {
+            try {
+              stop()
+            } catch {
+              // ignore
+            }
+          }
+        }
+      } catch (failure) {
+        reportDiag('mode-current', { phase: 'error', error: textError(failure) })
+      }
+    }
+
     function setSession(sessionId) {
       const next = typeof sessionId === 'string' && sessionId !== '' ? sessionId : null
       if (runtime.sessionId === next) return
       runtime.sessionId = next
+      watchPermission(next)
+      watchMode(next)
       if (next === null) {
         runtime.commands.set({ status: 'idle', sessionId: null, items: [], error: null })
       } else {
-        noteConversationVisit(next)
         void ensureCommands(next)
-      }
-    }
-
-    /* ------------------------------------------------------------------ */
-    /* Conversation click history                                         */
-    /* ------------------------------------------------------------------ */
-
-    function loadHistory() {
-      try {
-        const raw = JSON.parse(localStorage.getItem(HISTORY_KEY) || 'null')
-        if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
-          return { ids: [], cursor: -1 }
-        }
-        const ids = Array.isArray(raw.ids)
-          ? raw.ids.filter(id => typeof id === 'string' && id !== '').slice(-HISTORY_LIMIT)
-          : []
-        let cursor = Number.isInteger(raw.cursor) ? raw.cursor : ids.length - 1
-        if (ids.length === 0) cursor = -1
-        else if (cursor < 0) cursor = 0
-        else if (cursor >= ids.length) cursor = ids.length - 1
-        return { ids, cursor }
-      } catch {
-        return { ids: [], cursor: -1 }
-      }
-    }
-
-    function saveHistory() {
-      try {
-        localStorage.setItem(HISTORY_KEY, JSON.stringify(runtime.history))
-      } catch {
-        // The history is a convenience; a full storage quota must not break the wheel.
-      }
-    }
-
-    function trimHistory(history) {
-      while (history.ids.length > HISTORY_LIMIT) {
-        history.ids.shift()
-        history.cursor -= 1
-      }
-      if (history.ids.length === 0) history.cursor = -1
-      else if (history.cursor < 0) history.cursor = 0
-      else if (history.cursor >= history.ids.length) history.cursor = history.ids.length - 1
-    }
-
-    function historyIndexNear(history, sessionId) {
-      if (history.ids[history.cursor] === sessionId) return history.cursor
-      return history.ids.lastIndexOf(sessionId)
-    }
-
-    function historySteps(direction) {
-      const history = runtime.history
-      if (!history || history.ids.length === 0) return 0
-      let cursor = history.cursor
-      const active = runtime.sessionId
-      if (typeof active === 'string' && active !== '') {
-        const index = historyIndexNear(history, active)
-        if (index >= 0) cursor = index
-      }
-      if (cursor < 0) return 0
-      if (direction === NAV_BACK) return Math.max(0, cursor)
-      return Math.max(0, history.ids.length - 1 - cursor)
-    }
-
-    /*
-     * Records the conversation the GUI shows now. A change caused by the
-     * wheel's own Back/Forward cell is not recorded: that navigation only
-     * moves the cursor through the records that already exist.
-     */
-    function noteConversationVisit(sessionId) {
-      const history = runtime.history
-      const navigation = runtime.navigation
-      if (navigation !== null) {
-        runtime.navigation = null
-        if (navigation.target === sessionId) {
-          history.cursor = clamp(numberOr(navigation.index, history.cursor), 0, Math.max(0, history.ids.length - 1))
-          saveHistory()
-          showToast('info', translate(navigation.direction === NAV_BACK ? 'toast.historyBack' : 'toast.historyForward'), 2200)
-          reportDiag('history', { phase: 'wheel-landed', size: history.ids.length, cursor: history.cursor })
-          return
-        }
-      }
-      if (history.cursor >= 0 && history.ids[history.cursor] === sessionId) return
-      history.ids = history.cursor >= 0 ? history.ids.slice(0, history.cursor + 1) : []
-      history.ids.push(sessionId)
-      trimHistory(history)
-      history.cursor = history.ids.length - 1
-      saveHistory()
-      reportDiag('history', { phase: 'visit', size: history.ids.length, cursor: history.cursor })
-    }
-
-    function navigateConversation(direction) {
-      const ctx = runtime.ctx
-      if (!ctx) return
-      const history = runtime.history
-      const active = runtime.sessionId
-      if (typeof active === 'string' && active !== '') {
-        const index = historyIndexNear(history, active)
-        if (index >= 0) history.cursor = index
-      }
-      const step = direction === NAV_BACK ? -1 : 1
-      const targetIndex = history.cursor + step
-      if (targetIndex < 0) {
-        showToast('info', translate('toast.historyBackEdge'), 3200)
-        return
-      }
-      if (targetIndex >= history.ids.length) {
-        showToast('info', translate('toast.historyForwardEdge'), 3200)
-        return
-      }
-      const target = history.ids[targetIndex]
-      if (target === active) {
-        history.cursor = targetIndex
-        saveHistory()
-        return
-      }
-      let workspace
-      try {
-        workspace = ctx.get('uiWorkspace')
-      } catch {
-        workspace = undefined
-      }
-      if (!workspace || typeof workspace.openSession !== 'function') {
-        showToast('error', translate('toast.historyUnavailable'), 3600)
-        return
-      }
-      runtime.navigation = { target, direction, index: targetIndex }
-      history.cursor = targetIndex
-      saveHistory()
-      reportDiag('history', { phase: 'navigate', direction, size: history.ids.length, cursor: history.cursor })
-      try {
-        workspace.openSession(target)
-      } catch (failure) {
-        runtime.navigation = null
-        history.cursor -= step
-        saveHistory()
-        showToast('error', translate('toast.historyFailed', { error: textError(failure) }), 4200)
       }
     }
 
@@ -1341,14 +1966,268 @@ window.__ModuleLoader__.load({
     }
 
     function fillCommand(cell) {
+      const face = commandFaceForCell(cell)
+      const token = face.token || cell.id
       const args = typeof cell.args === 'string' ? cell.args.trim() : ''
-      const text = '/' + cell.id + (args !== '' ? ' ' + args : '')
-      fillComposerText(text, '/' + cell.id, translate('toast.commandFilled', { name: cell.id }))
+      const text = '/' + token + (args !== '' ? ' ' + args : '')
+      fillComposerText(text, '/' + token, translate('toast.commandFilled', { name: token }))
     }
 
     function fillCustom(cell) {
       if (typeof cell.text !== 'string' || cell.text.trim() === '') return
       fillComposerText(cell.text, translate('wheel.customKind'), translate('toast.customFilled'), true)
+    }
+
+    async function switchPermission(cell) {
+      const ctx = runtime.ctx
+      if (!ctx) return
+      const preset = cell && typeof cell.id === 'string' ? cell.id : ''
+      if (preset === '') return
+      const sessionId = runtime.sessionId
+      if (!sessionId) {
+        showToast('error', translate('toast.noSession'), 3600)
+        return
+      }
+      const name = permissionPresetLabel(preset) || preset
+      if (runtime.permissionCurrent.get() === preset) {
+        showToast('info', translate('toast.permissionAlready', { name }), 2600)
+        return
+      }
+      try {
+        const remote = remoteService()
+        const service = remote && remote.permissionPresets
+        if (service && typeof service.set === 'function') {
+          const result = await service.set({ sessionId, preset })
+          if (runtime.disposed) return
+          if (!result || result.ok !== true) {
+            throw new Error(result && result.error ? result.error.message : 'permissionPresets.set failed')
+          }
+          const currentValue = result.value && typeof result.value.currentValue === 'string'
+            ? result.value.currentValue
+            : preset
+          if (runtime.sessionId === sessionId) runtime.permissionCurrent.set(currentValue)
+          showToast('success', translate('toast.permissionSwitched', {
+            name: permissionPresetLabel(currentValue) || name,
+          }), 2800)
+          return
+        }
+        const sessions = ctx.get('sessions')
+        const binding = sessions && typeof sessions.binding === 'function' ? sessions.binding(sessionId) : undefined
+        if (!binding || !binding.session || typeof binding.session.command !== 'function') {
+          showToast('error', translate('toast.permissionUnavailable'), 3600)
+          return
+        }
+        const result = await binding.session.command('/permission ' + preset)
+        if (runtime.disposed) return
+        if (!result || result.ok !== true || (result.value && result.value.matched === false)) {
+          throw new Error(result && result.error ? result.error.message : 'the permission command was not matched')
+        }
+        if (runtime.sessionId === sessionId) runtime.permissionCurrent.set(preset)
+        showToast('success', translate('toast.permissionSwitched', { name }), 2800)
+      } catch (failure) {
+        showToast('error', translate('toast.permissionFailed', { error: textError(failure) }), 4200)
+      }
+    }
+
+    async function switchMode(cell) {
+      if (!runtime.ctx) return
+      const preset = cell && typeof cell.id === 'string' ? cell.id.trim() : ''
+      if (preset === '') return
+      const sessionId = runtime.sessionId
+      if (!sessionId) {
+        showToast('error', translate('toast.modeNeedSession'), 3600)
+        return
+      }
+      const name = modeLabelForId(preset) || preset
+      const current = runtime.modeCurrent.get()
+      if (current && current.value === preset) {
+        showToast('info', translate('toast.modeAlready', { name }), 2600)
+        return
+      }
+      if (current && current.selectable === false) {
+        showToast('error', translate('toast.modeLocked'), 4200)
+        return
+      }
+      try {
+        const remote = remoteService()
+        const service = remote && remote.agentPresets
+        if (!service || typeof service.select !== 'function') {
+          showToast('error', translate('toast.modeUnavailable'), 3600)
+          return
+        }
+        const result = await service.select(sessionId, preset)
+        if (runtime.disposed) return
+        if (!result || result.ok !== true) {
+          const code = result && result.error ? result.error.code : ''
+          if (code === 'agent-preset/locked') {
+            if (runtime.sessionId === sessionId) {
+              const previous = runtime.modeCurrent.get()
+              runtime.modeCurrent.set({ value: previous.value, selectable: false })
+            }
+            showToast('error', translate('toast.modeLocked'), 4200)
+            return
+          }
+          if (code === 'gateway/invocation-unavailable') {
+            showToast('error', translate('toast.modeUnavailable'), 3600)
+            return
+          }
+          const details = result && result.error ? result.error.details : undefined
+          const reason = details && typeof details.reason === 'string'
+            ? details.reason
+            : result && result.error ? result.error.message : 'agentPresets.select failed'
+          throw new Error(reason)
+        }
+        const committed = typeof result.value === 'string' && result.value !== '' ? result.value : preset
+        if (runtime.sessionId === sessionId) {
+          const previous = runtime.modeCurrent.get()
+          runtime.modeCurrent.set({ value: committed, selectable: previous.selectable })
+          // Commands are resolved through the Session's Agent preset, so a
+          // mode change can change the command catalog of the same Session.
+          void ensureCommands(sessionId, true)
+        }
+        showToast('success', translate('toast.modeSwitched', {
+          name: modeLabelForId(committed) || name,
+        }), 2800)
+      } catch (failure) {
+        showToast('error', translate('toast.modeFailed', { error: textError(failure) }), 4200)
+      }
+    }
+
+    function insertPluginReference(cell) {
+      if (!cell || cell.type !== 'pluginRef') return
+      const id = typeof cell.id === 'string' ? cell.id : ''
+      if (id === '') return
+      const catalog = runtime.plugins.get()
+      const plugin = pluginById(id)
+      if (catalog.status === 'ready' && plugin === undefined) {
+        showToast('error', translate('toast.pluginUnavailable'), 3600)
+        return
+      }
+      const title = pluginDisplayTitle(id, id)
+      const mention = pluginMentionText({ id, title })
+      if (mention === '') {
+        showToast('error', translate('toast.pluginInsertFailed', { name: title, error: 'invalid package name' }), 4200)
+        return
+      }
+      const ctx = runtime.ctx
+      if (!ctx) return
+      if (!runtime.sessionId) {
+        showToast('error', translate('toast.noSession'))
+        return
+      }
+      try {
+        const layout = ctx.get('layout')
+        const panel = layout && layout.panelInfo && typeof layout.panelInfo.getSnapshot === 'function'
+          ? layout.panelInfo.getSnapshot()
+          : undefined
+        if (!panel || panel.activePanelId !== null) {
+          showToast('error', translate('toast.commandNeedsConversation'), 4200)
+          return
+        }
+      } catch {
+        showToast('error', translate('toast.commandNeedsConversation'), 4200)
+        return
+      }
+      try {
+        const sessions = ctx.get('sessions')
+        const actx = sessions && typeof sessions.scope === 'function' ? sessions.scope(runtime.sessionId) : undefined
+        if (!actx) throw new Error(translate('toast.noSession'))
+        const conversation = actx.get('conversation')
+        const input = conversation && conversation.input && typeof conversation.input.for === 'function'
+          ? conversation.input.for(actx)
+          : undefined
+        if (!input) throw new Error(translate('toast.composerUnavailable'))
+        const state = input.state && typeof input.state.getSnapshot === 'function' ? input.state.getSnapshot() : undefined
+        if (state && (state.phase === 'adjudicating' || state.phase === 'claimed'
+          || state.phase === 'submitting' || state.phase === 'sending')) {
+          showToast('error', translate('toast.composerBusy', { name: title }), 3600)
+          return
+        }
+        if (typeof input.addReferences === 'function') {
+          const inserted = input.addReferences([{
+            source: 'plugin',
+            ref: mention,
+            label: title,
+            clipboardText: mention,
+          }])
+          if (!inserted) {
+            showToast('error', translate('toast.pluginInsertFailed', {
+              name: title,
+              error: translate('toast.composerUnavailable'),
+            }), 4200)
+            return
+          }
+          if (typeof input.focus === 'function') input.focus()
+          showToast('success', translate('toast.pluginInserted', { name: title }), 2800)
+          return
+        }
+        // Older DSH clients have no reference insertion; the canonical mention
+        // text still reaches the same Host parser when the message is sent.
+        if (typeof input.setDraft !== 'function') throw new Error(translate('toast.composerUnavailable'))
+        const currentDraft = state && typeof state.draft === 'string' ? state.draft : ''
+        const hasContent = currentDraft.trim() !== ''
+        const hasReferences = state && Array.isArray(state.occurrences) && state.occurrences.length > 0
+        if (hasReferences) {
+          showToast('error', translate('toast.composerNotEmpty', { name: title }), 4200)
+          return
+        }
+        const separator = hasContent && !/\s$/u.test(currentDraft) ? ' ' : ''
+        input.setDraft(currentDraft + separator + mention)
+        if (typeof input.focus === 'function') input.focus()
+        showToast('success', translate('toast.pluginInsertedLegacy', { name: title }), 3200)
+      } catch (failure) {
+        showToast('error', translate('toast.pluginInsertFailed', { name: title, error: textError(failure) }), 4200)
+      }
+    }
+
+    async function controlDshWindow(action) {
+      try {
+        const response = await fetch(WINDOW_API, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ action }),
+          cache: 'no-store',
+          credentials: 'same-origin',
+        })
+        const body = await response.json().catch(() => null)
+        if (!response.ok || !body || body.ok !== true) {
+          const code = body && typeof body.code === 'string' ? body.code : ''
+          reportDiag('window-action', {
+            action,
+            status: response.status,
+            code,
+            error: body && typeof body.error === 'string' ? body.error : null,
+          })
+          if (code === 'unsupported') {
+            showToast('error', translate('toast.windowUnsupported'), 3600)
+            return
+          }
+          if (code === 'no-window') {
+            showToast('error', translate('toast.windowNotFound'), 4200)
+            return
+          }
+          throw new Error(body && body.error ? body.error : 'HTTP ' + response.status)
+        }
+        reportDiag('window-action', {
+          action,
+          status: response.status,
+          state: body.state,
+          visible: body.visible === true,
+        })
+        if (action === 'minimize') {
+          if (body.state !== 'minimized') {
+            throw new Error(`the window state stayed ${String(body.state || 'unknown')}`)
+          }
+          showToast('success', translate('toast.windowMinimized'), 2200)
+        } else if (body.state === 'maximized') {
+          showToast('success', translate('toast.windowMaximized'), 2200)
+        } else {
+          showToast('success', translate('toast.windowRestored'), 2200)
+        }
+      } catch (failure) {
+        reportDiag('window-action', { action, phase: 'error', error: textError(failure) })
+        showToast('error', translate('toast.windowFailed', { error: textError(failure) }), 4200)
+      }
     }
 
     function triggerShortcut(cell) {
@@ -1445,11 +2324,14 @@ window.__ModuleLoader__.load({
       if (isEmptyCell(cell)) return
       if (cell.type === 'command') fillCommand(cell)
       else if (cell.type === 'panel') openPanel(cell)
+      else if (cell.type === 'pluginRef') insertPluginReference(cell)
+      else if (cell.type === 'permission') void switchPermission(cell)
+      else if (cell.type === 'mode') void switchMode(cell)
+      else if (cell.type === 'windowMinimize') void controlDshWindow('minimize')
+      else if (cell.type === 'windowMaximize') void controlDshWindow('maximize')
       else if (cell.type === 'shortcut') triggerShortcut(cell)
       else if (cell.type === 'dshShortcut') triggerDshShortcut(cell)
       else if (cell.type === 'custom') fillCustom(cell)
-      else if (cell.type === NAV_BACK) navigateConversation(NAV_BACK)
-      else if (cell.type === NAV_FORWARD) navigateConversation(NAV_FORWARD)
     }
 
     /* ------------------------------------------------------------------ */
@@ -1832,13 +2714,17 @@ window.__ModuleLoader__.load({
           ? translate('wheel.emptyHint')
           : selectedCell.type === 'panel'
             ? translate('wheel.open')
-            : selectedCell.type === NAV_BACK
-              ? translate('wheel.previousHint')
-              : selectedCell.type === NAV_FORWARD
-                ? translate('wheel.nextHint')
-                : selectedCell.type === 'shortcut' || selectedCell.type === 'dshShortcut'
-                  ? translate('wheel.trigger')
-                  : translate('wheel.fill')
+            : selectedCell.type === 'pluginRef'
+              ? translate('wheel.pluginRefHint')
+              : selectedCell.type === 'permission'
+                ? translate('wheel.permissionHint')
+                : selectedCell.type === 'mode'
+                  ? translate('wheel.modeHint')
+                    : WINDOW_TYPES.has(selectedCell.type)
+                      ? translate('wheel.windowHint')
+                      : selectedCell.type === 'shortcut' || selectedCell.type === 'dshShortcut'
+                        ? translate('wheel.trigger')
+                        : translate('wheel.fill')
       }
 
       const hubSize = Math.max(76, geometry.inner * 2 - 20)
@@ -1921,6 +2807,10 @@ window.__ModuleLoader__.load({
     function WheelOverlay(props) {
       const config = useStore(runtime.config)
       useStore(runtime.panels)
+      useStore(runtime.commands)
+      useStore(runtime.plugins)
+      useStore(runtime.permissionCatalog)
+      useStore(runtime.modeCatalog)
       const toast = useStore(runtime.toast)
       useStore(runtime.localeTick)
       useStore(runtime.shortcutCatalog)
@@ -2322,7 +3212,11 @@ window.__ModuleLoader__.load({
       const selected = options[selectedIndex] || null
 
       useEffect(() => {
-        if (typeof props.onOpenChange === 'function') props.onOpenChange(open)
+        if (typeof props.onOpenChange !== 'function') return undefined
+        props.onOpenChange(open)
+        return () => {
+          if (open) props.onOpenChange(false)
+        }
       }, [open, props.onOpenChange])
 
       useEffect(() => {
@@ -2387,7 +3281,16 @@ window.__ModuleLoader__.load({
 
       return h(
         'div',
-        { className: 'wm-select-menu' + (open ? ' is-open' : ''), ref: rootRef },
+        {
+          className: 'wm-select-menu' + (open ? ' is-open' : ''),
+          ref: rootRef,
+          onBlur: event => {
+            const root = rootRef.current
+            if (!open || root === null) return
+            if (event.relatedTarget instanceof Node && root.contains(event.relatedTarget)) return
+            setOpen(false)
+          },
+        },
         h(
           'button',
           {
@@ -2483,17 +3386,133 @@ window.__ModuleLoader__.load({
       return createPortal ? createPortal(layer, document.body) : layer
     }
 
+    function MentionInserter(props) {
+      const [open, setOpen] = useState(false)
+      const [query, setQuery] = useState('')
+      const buttonRef = useRef(null)
+      const searchRef = useRef(null)
+      const state = props.pluginsState || { status: 'idle', items: [], error: null }
+      const items = Array.isArray(state.items) ? state.items : []
+      const needle = query.trim().toLowerCase()
+      const filtered = needle === ''
+        ? items
+        : items.filter(plugin => [plugin.title, plugin.id, plugin.description].some(value =>
+            typeof value === 'string' && value.toLowerCase().includes(needle)))
+
+      useEffect(() => {
+        if (typeof props.onOpenChange !== 'function') return undefined
+        props.onOpenChange(open)
+        return () => {
+          if (open) props.onOpenChange(false)
+        }
+      }, [open, props.onOpenChange])
+
+      useEffect(() => {
+        if (!open) return undefined
+        if (searchRef.current) searchRef.current.focus()
+        const onKey = event => {
+          if (event.key !== 'Escape') return
+          event.preventDefault()
+          event.stopPropagation()
+          setOpen(false)
+          if (buttonRef.current) buttonRef.current.focus()
+        }
+        window.addEventListener('keydown', onKey, true)
+        return () => window.removeEventListener('keydown', onKey, true)
+      }, [open])
+
+      function choose(plugin) {
+        if (typeof props.onInsert === 'function') props.onInsert(plugin)
+        setOpen(false)
+        setQuery('')
+      }
+
+      let panel = null
+      if (open) {
+        if (state.status === 'loading' || state.status === 'idle') {
+          panel = h('div', { className: 'wm-note' }, translate('settings.pluginRefLoading'))
+        } else if (state.status === 'error') {
+          panel = h('div', { className: 'wm-note is-error' }, translate('settings.pluginRefError', { error: state.error || '?' }))
+        } else if (state.status === 'unsupported') {
+          panel = h('div', { className: 'wm-note is-warn' }, translate('settings.pluginRefUnsupported'))
+        } else if (items.length === 0) {
+          panel = h('div', { className: 'wm-note' }, translate('settings.commandMentionEmpty'))
+        } else {
+          panel = h(
+            'div',
+            { className: 'wm-mention-panel' },
+            h('input', {
+              ref: searchRef,
+              className: 'wm-input',
+              type: 'search',
+              value: query,
+              placeholder: translate('settings.commandMentionSearch'),
+              'aria-label': translate('settings.commandMentionSearch'),
+              onChange: event => setQuery(event.target.value),
+            }),
+            filtered.length === 0
+              ? h('div', { className: 'wm-note' }, translate('settings.commandMentionEmpty'))
+              : h(
+                  'div',
+                  { className: 'wm-list', role: 'listbox', 'aria-label': translate('settings.pluginRefList') },
+                  filtered.map(plugin =>
+                    h(
+                      'button',
+                      {
+                        key: plugin.id,
+                        type: 'button',
+                        role: 'option',
+                        className: 'wm-row',
+                        onClick: () => choose(plugin),
+                      },
+                      h('span', { className: 'wm-row-name' }, plugin.title || plugin.id, h('span', { className: 'wm-code' }, plugin.id)),
+                      plugin.description ? h('span', { className: 'wm-row-desc' }, plugin.description) : null,
+                    ),
+                  ),
+                ),
+          )
+        }
+      }
+
+      return h(
+        'div',
+        { className: 'wm-mention-insert' },
+        h(
+          'button',
+          {
+            ref: buttonRef,
+            type: 'button',
+            className: 'wm-btn wm-btn-ghost wm-mention-button',
+            'aria-expanded': open,
+            onClick: () => setOpen(current => !current),
+          },
+          props.label,
+        ),
+        panel,
+        props.note ? h('span', { className: 'wm-field-hint' }, props.note) : null,
+      )
+    }
+
     function CellConfigDialog(props) {
       const { index, cell, panelsState, commandsState, onClose, onSave } = props
       /*
-       * The card grid selects a category (both shortcut types share one card
-       * and both conversation directions share another); the mode dropdown in
-       * each of those bodies selects the stored cell type.
+       * The card grid selects a category. The command, switch, shortcut, and
+       * window cards each hold several stored cell types; the dropdown in the
+       * body selects which stored type the cell saves.
        */
       const [type, setType] = useState(cellCategory(cell.type))
+      const [commandMode, setCommandMode] = useState(
+        cell.type === 'pluginRef' ? 'pluginRef' : cell.type === 'custom' ? 'custom' : 'command',
+      )
+      const [switchMode, setSwitchMode] = useState(cell.type === 'mode' ? 'mode' : 'permission')
       const [shortcutMode, setShortcutMode] = useState(cell.type === 'shortcut' ? 'shortcut' : 'dshShortcut')
-      const [conversationMode, setConversationMode] = useState(cell.type === NAV_FORWARD ? NAV_FORWARD : NAV_BACK)
-      const [menuOpen, setMenuOpen] = useState(false)
+      const [windowMode, setWindowMode] = useState(cell.type === 'windowMaximize' ? 'windowMaximize' : 'windowMinimize')
+      const [presetId, setPresetId] = useState(cell.type === 'permission' ? cell.id : '')
+      const [modeId, setModeId] = useState(cell.type === 'mode' ? cell.id : '')
+      const [pluginId, setPluginId] = useState(cell.type === 'pluginRef' ? cell.id : '')
+      const [pluginQuery, setPluginQuery] = useState('')
+      const [selectMenuOpen, setSelectMenuOpen] = useState(false)
+      const [mentionMenuOpen, setMentionMenuOpen] = useState(false)
       const [label, setLabel] = useState(typeof cell.label === 'string' ? cell.label : '')
       const [commandId, setCommandId] = useState(cell.type === 'command' ? cell.id : '')
       const [args, setArgs] = useState(cell.type === 'command' ? cell.args || '' : '')
@@ -2506,9 +3525,19 @@ window.__ModuleLoader__.load({
       const [recording, setRecording] = useState(false)
       const [recordError, setRecordError] = useState('')
       useStore(runtime.shortcutCatalog)
+      useStore(runtime.permissionCatalog)
+      useStore(runtime.permissionCurrent)
+      useStore(runtime.modeCatalog)
+      useStore(runtime.modeCurrent)
+      useStore(runtime.plugins)
 
       const shortcutCatalog = runtime.shortcutCatalog.get()
       const shortcutRows = Array.isArray(shortcutCatalog) ? shortcutCatalog : []
+      const permissionCatalog = runtime.permissionCatalog.get()
+      const permissionCurrent = runtime.permissionCurrent.get()
+      const modeCatalog = runtime.modeCatalog.get()
+      const modeCurrent = runtime.modeCurrent.get()
+      const pluginsCatalog = runtime.plugins.get()
       const selectedDshShortcut = shortcutRows.find(entry => entry && entry.id === dshShortcutId)
       const filteredShortcuts = shortcutRows.filter(entry => {
         if (shortcutQuery.trim() === '') return true
@@ -2516,13 +3545,63 @@ window.__ModuleLoader__.load({
       })
       const selectedCommand = commandsState.items.find(command => command.name === commandId)
       const selectedPanel = panelsState.items.find(panel => panel.id === panelId)
+      const selectedPreset = permissionCatalog.items.find(option => option.value === presetId)
+      const selectedMode = modeCatalog.items.find(option => option.id === modeId)
+      const visibleModes = modeCatalog.items.filter(option => modeOffered(option))
+      const selectedPlugin = pluginsCatalog.items.find(plugin => plugin.id === pluginId)
+      const pluginNeedle = pluginQuery.trim().toLowerCase()
+      const filteredPlugins = pluginNeedle === ''
+        ? pluginsCatalog.items
+        : pluginsCatalog.items.filter(plugin => [plugin.title, plugin.id, plugin.description].some(value =>
+            typeof value === 'string' && value.toLowerCase().includes(pluginNeedle)))
       const filteredCommands = commandsState.items.filter(command => {
         if (query.trim() === '') return true
         const needle = query.trim().toLowerCase()
-        return (command.name + ' ' + command.description).toLowerCase().includes(needle)
+        return commandSearchText(command).includes(needle)
       })
       const inner = index < INNER_COUNT
       const localIndex = inner ? index + 1 : index - INNER_COUNT + 1
+
+      useEffect(() => {
+        // The dialog presents these catalogs; re-read them on open instead of
+        // showing a snapshot that may predate a plugin install or a settings
+        // change.
+        void ensurePermissionCatalog(true)
+        void ensureModeCatalog(true)
+        void ensurePlugins(true)
+        if (runtime.sessionId) void ensureCommands(runtime.sessionId, true)
+      }, [])
+
+      useEffect(() => {
+        if (type !== 'quickSwitch' || switchMode !== 'permission' || presetId !== '') return
+        const state = runtime.permissionCatalog.get()
+        if (state.items.length === 0) return
+        const preferred = state.items.find(item => item.value === runtime.permissionCurrent.get()) || state.items[0]
+        if (preferred && preferred.value !== presetId) setPresetId(preferred.value)
+      }, [type, switchMode, presetId, permissionCatalog.status, permissionCatalog.items.length, permissionCurrent])
+
+      useEffect(() => {
+        if (type !== 'quickSwitch' || switchMode !== 'mode' || modeId !== '') return
+        const state = runtime.modeCatalog.get()
+        const items = state.items.filter(option => modeOffered(option))
+        if (items.length === 0) return
+        const current = runtime.modeCurrent.get()
+        const preferred = items.find(item => item.id === current.value) || items[0]
+        if (preferred && preferred.id !== modeId) setModeId(preferred.id)
+      }, [type, switchMode, modeId, modeCatalog.status, modeCatalog.items.length, modeCurrent])
+
+      useEffect(() => {
+        if (type !== 'quickCommand' || commandMode !== 'pluginRef' || pluginId !== '') return
+        const state = runtime.plugins.get()
+        if (state.items.length === 0) return
+        setPluginId(state.items[0].id)
+      }, [type, commandMode, pluginId, pluginsCatalog.status, pluginsCatalog.items.length])
+
+      useEffect(() => {
+        if (type !== 'quickCommand' || commandMode !== 'command' || commandId !== '') return
+        if (commandsState.items.length === 0) return
+        setCommandId(commandsState.items[0].name)
+      }, [type, commandMode, commandId, commandsState.status, commandsState.items.length])
 
       useEffect(() => {
         if (!recording) return undefined
@@ -2577,9 +3656,6 @@ window.__ModuleLoader__.load({
       function pickType(next) {
         setType(next)
         if (next !== 'shortcut') setRecording(false)
-        if (next === 'command' && commandId === '' && commandsState.items.length > 0) {
-          setCommandId(commandsState.items[0].name)
-        }
         if (next === 'panel' && panelId === '' && panelsState.items.length > 0) {
           setPanelId(panelsState.items[0].id)
         }
@@ -2595,50 +3671,88 @@ window.__ModuleLoader__.load({
             value,
             options,
             onChange,
-            onOpenChange: setMenuOpen,
+            onOpenChange: setSelectMenuOpen,
           }),
         )
       }
 
       const canSave =
         type === 'empty' ||
-        type === 'conversation' ||
-        (type === 'command' && commandId.trim() !== '') ||
+        type === 'window' ||
+        (type === 'quickCommand' &&
+          (commandMode === 'command'
+            ? commandId.trim() !== ''
+            : commandMode === 'pluginRef'
+              ? PLUGIN_PACKAGE.test(pluginId.trim())
+              : text.trim() !== '')) ||
         (type === 'panel' && panelId.trim() !== '') ||
+        (type === 'quickSwitch' &&
+          (switchMode === 'permission' ? presetId.trim() !== '' : modeId.trim() !== '')) ||
         (type === 'shortcut' &&
-          (shortcutMode === 'shortcut' ? keys !== null : dshShortcutId.trim() !== '')) ||
-        (type === 'custom' && text.trim() !== '')
+          (shortcutMode === 'shortcut' ? keys !== null : dshShortcutId.trim() !== ''))
 
       function save() {
         if (!canSave) return
         const customLabel = label.trim()
         let next
         if (type === 'empty') next = emptyCell()
-        else if (type === 'command') next = { type: 'command', id: commandId.trim(), args, label: customLabel }
+        else if (type === 'quickCommand') {
+          next = commandMode === 'command'
+            ? { type: 'command', id: commandId.trim(), args, label: customLabel }
+            : commandMode === 'pluginRef'
+              ? { type: 'pluginRef', id: pluginId.trim(), label: customLabel }
+              : { type: 'custom', text, label: customLabel }
+        }
         else if (type === 'panel') next = { type: 'panel', id: panelId.trim(), args: '', label: customLabel }
+        else if (type === 'quickSwitch') {
+          next = switchMode === 'permission'
+            ? { type: 'permission', id: presetId.trim(), label: customLabel }
+            : { type: 'mode', id: modeId.trim(), label: customLabel }
+        }
+        else if (type === 'window') next = { type: windowMode, label: customLabel }
         else if (type === 'shortcut') {
           next = shortcutMode === 'shortcut'
             ? { type: 'shortcut', keys, label: customLabel }
             : { type: 'dshShortcut', id: dshShortcutId.trim(), label: customLabel }
-        } else if (type === 'conversation') next = { type: conversationMode, label: customLabel }
-        else next = { type: 'custom', text, label: customLabel }
+        } else next = emptyCell()
         onSave(next)
       }
 
       const typeOptions = [
-        { value: 'command', label: translate('settings.commandType') },
+        { value: 'quickCommand', label: translate('settings.quickCommandType') },
         { value: 'panel', label: translate('settings.panelType') },
+        { value: 'quickSwitch', label: translate('settings.quickSwitchType') },
+        { value: 'window', label: translate('settings.typeWindowGroup') },
         { value: 'shortcut', label: translate('settings.typeShortcutGroup') },
-        { value: 'custom', label: translate('settings.typeCustom') },
-        { value: 'conversation', label: translate('settings.typeConversationGroup') },
         { value: 'empty', label: translate('settings.emptyType') },
       ]
 
+      const commandModeRow = renderModeRow(
+        translate('settings.commandModeLabel'),
+        commandMode,
+        [
+          { value: 'command', label: translate('settings.commandType') },
+          { value: 'pluginRef', label: translate('settings.pluginRefType') },
+          { value: 'custom', label: translate('settings.typeCustom') },
+        ],
+        setCommandMode,
+      )
+      const switchModeRow = renderModeRow(
+        translate('settings.switchModeLabel'),
+        switchMode,
+        [
+          { value: 'permission', label: translate('settings.permissionType') },
+          { value: 'mode', label: translate('settings.modeType') },
+        ],
+        setSwitchMode,
+      )
+
       let body = null
-      if (type === 'command') {
+      if (type === 'quickCommand' && commandMode === 'command') {
         body = h(
           'div',
           { className: 'wm-dialog-stack' },
+          commandModeRow,
           h('div', { className: 'wm-dialog-section-title' }, translate('settings.commandList')),
           commandsState.status === 'loading'
             ? h('div', { className: 'wm-note' }, translate('settings.commandLoading'))
@@ -2664,8 +3778,10 @@ window.__ModuleLoader__.load({
                       h(
                         'div',
                         { className: 'wm-list', role: 'listbox', 'aria-label': translate('settings.commandList') },
-                        filteredCommands.map(command =>
-                          h(
+                        filteredCommands.map(command => {
+                          const face = commandFace(command)
+                          const description = face.description || command.description
+                          return h(
                             'button',
                             {
                               key: command.name,
@@ -2678,12 +3794,17 @@ window.__ModuleLoader__.load({
                             h(
                               'span',
                               { className: 'wm-row-name' },
-                              h('span', { className: 'wm-code' }, '/' + command.name),
+                              face.builtinKey !== undefined
+                                ? h('span', { className: 'wm-row-title' }, face.label)
+                                : h('span', { className: 'wm-code' }, '/' + face.token),
+                              face.builtinKey !== undefined
+                                ? h('span', { className: 'wm-code' }, '/' + face.token)
+                                : null,
                               command.input ? h('span', { className: 'wm-tag' }, command.input.hint || 'input') : null,
                             ),
-                            command.description ? h('span', { className: 'wm-row-desc' }, command.description) : null,
-                          ),
-                        ),
+                            description ? h('span', { className: 'wm-row-desc' }, description) : null,
+                          )
+                        }),
                         filteredCommands.length === 0
                           ? h('div', { className: 'wm-empty' }, translate('settings.commandEmpty'))
                           : null,
@@ -2704,6 +3825,13 @@ window.__ModuleLoader__.load({
             }),
             h('span', { className: 'wm-field-hint' }, translate('settings.commandsAllFill')),
           ),
+          h(MentionInserter, {
+            pluginsState: pluginsCatalog,
+            label: translate('settings.commandMentionButton'),
+            onInsert: plugin => setArgs(current => appendMentionText(current, pluginMentionText(plugin))),
+            onOpenChange: setMentionMenuOpen,
+            note: translate('settings.commandMentionNote'),
+          }),
         )
       } else if (type === 'panel') {
         body = h(
@@ -2750,6 +3878,214 @@ window.__ModuleLoader__.load({
             }),
             h('span', { className: 'wm-field-hint' }, translate('settings.panelManualHint')),
           ),
+        )
+      } else if (type === 'quickCommand' && commandMode === 'pluginRef') {
+        const pluginState = pluginsCatalog
+        const selectedPluginKnown = selectedPlugin !== undefined
+        const invalidPluginId = pluginId.trim() !== '' && !PLUGIN_PACKAGE.test(pluginId.trim())
+        body = h(
+          'div',
+          { className: 'wm-dialog-stack' },
+          commandModeRow,
+          h('div', { className: 'wm-dialog-section-title' }, translate('settings.pluginRefList')),
+          pluginState.status === 'loading' || pluginState.status === 'idle'
+            ? h('div', { className: 'wm-note' }, translate('settings.pluginRefLoading'))
+            : pluginState.status === 'error'
+              ? h('div', { className: 'wm-note is-error' }, translate('settings.pluginRefError', { error: pluginState.error || '?' }))
+              : pluginState.status === 'unsupported'
+                ? h('div', { className: 'wm-note is-warn' }, translate('settings.pluginRefUnsupported'))
+                : pluginState.items.length === 0
+                  ? h('div', { className: 'wm-note' }, translate('settings.pluginRefEmpty'))
+                  : h(
+                      'div',
+                      { className: 'wm-dialog-picker' },
+                      h('input', {
+                        className: 'wm-input',
+                        type: 'search',
+                        value: pluginQuery,
+                        placeholder: translate('settings.pluginRefSearch'),
+                        'aria-label': translate('settings.pluginRefSearch'),
+                        onChange: event => setPluginQuery(event.target.value),
+                      }),
+                      pluginState.status === 'ready' && pluginId !== '' && !selectedPluginKnown
+                        ? h('div', { className: 'wm-note is-warn' }, translate('settings.pluginRefUnavailable'))
+                        : null,
+                      h(
+                        'div',
+                        { className: 'wm-list', role: 'listbox', 'aria-label': translate('settings.pluginRefList') },
+                        filteredPlugins.map(plugin =>
+                          h(
+                            'button',
+                            {
+                              key: plugin.id,
+                              type: 'button',
+                              role: 'option',
+                              'aria-selected': pluginId === plugin.id,
+                              className: 'wm-row' + (pluginId === plugin.id ? ' is-active' : ''),
+                              onClick: () => setPluginId(plugin.id),
+                            },
+                            h(
+                              'span',
+                              { className: 'wm-row-name' },
+                              plugin.title || plugin.id,
+                              h('span', { className: 'wm-code' }, plugin.id),
+                            ),
+                            plugin.description ? h('span', { className: 'wm-row-desc' }, plugin.description) : null,
+                          ),
+                        ),
+                        filteredPlugins.length === 0
+                          ? h('div', { className: 'wm-empty' }, translate('settings.pluginRefEmpty'))
+                          : null,
+                      ),
+                    ),
+          h(
+            'label',
+            { className: 'wm-field' },
+            h('span', { className: 'wm-field-label' }, translate('settings.pluginRefManual')),
+            h('input', {
+              className: 'wm-input',
+              type: 'text',
+              value: pluginId,
+              placeholder: 'dsh-wheel-menu',
+              spellCheck: false,
+              autoComplete: 'off',
+              onChange: event => setPluginId(event.target.value),
+            }),
+            h(
+              'span',
+              { className: 'wm-field-hint' + (invalidPluginId ? ' is-error' : '') },
+              invalidPluginId ? translate('settings.pluginRefInvalid') : translate('settings.pluginRefManualHint'),
+            ),
+          ),
+          h('div', { className: 'wm-note' }, translate('settings.pluginRefNote')),
+        )
+      } else if (type === 'quickSwitch' && switchMode === 'permission') {
+        const catalog = permissionCatalog
+        body = h(
+          'div',
+          { className: 'wm-dialog-stack' },
+          switchModeRow,
+          h('div', { className: 'wm-dialog-section-title' }, translate('settings.permissionList')),
+          catalog.status === 'loading' || catalog.status === 'idle'
+            ? h('div', { className: 'wm-note' }, translate('settings.permissionLoading'))
+            : catalog.status === 'error'
+              ? h('div', { className: 'wm-note is-error' }, translate('settings.permissionError', { error: catalog.error || '?' }))
+              : catalog.status === 'unsupported'
+                ? h('div', { className: 'wm-note is-warn' }, translate('settings.permissionEmpty'))
+                : catalog.items.length === 0
+                  ? h('div', { className: 'wm-note' }, translate('settings.permissionEmpty'))
+                  : h(
+                      'div',
+                      { className: 'wm-list', role: 'listbox', 'aria-label': translate('settings.permissionList') },
+                      catalog.items.map(option =>
+                        h(
+                          'button',
+                          {
+                            key: option.value,
+                            type: 'button',
+                            role: 'option',
+                            'aria-selected': presetId === option.value,
+                            className: 'wm-row' + (presetId === option.value ? ' is-active' : ''),
+                            onClick: () => setPresetId(option.value),
+                          },
+                          h(
+                            'span',
+                            { className: 'wm-row-name' },
+                            permissionLabel(option.value, option.name),
+                            option.value === permissionCurrent
+                              ? h('span', { className: 'wm-tag' }, translate('settings.permissionCurrentShort'))
+                              : null,
+                            option.value === 'auto' ? h('span', { className: 'wm-tag' }, 'EXP') : null,
+                          ),
+                          permissionDescription(option)
+                            ? h('span', { className: 'wm-row-desc' }, permissionDescription(option))
+                            : null,
+                        ),
+                      ),
+                    ),
+          presetId !== '' && catalog.status === 'ready' && selectedPreset === undefined
+            ? h('div', { className: 'wm-note is-warn' }, translate('settings.permissionUnavailable'))
+            : null,
+          !runtime.sessionId
+            ? h('div', { className: 'wm-note' }, translate('settings.permissionNeedSession'))
+            : permissionCurrent === null
+              ? h('div', { className: 'wm-note' }, translate('settings.permissionCurrentUnknown'))
+              : h('div', { className: 'wm-note' },
+                  translate('settings.permissionCurrent', { name: permissionCurrentLabel(permissionCurrent) })),
+          h('div', { className: 'wm-note is-warn' }, translate('settings.permissionDangerNote')),
+          h('div', { className: 'wm-note' }, translate('settings.permissionNote')),
+        )
+      } else if (type === 'quickSwitch' && switchMode === 'mode') {
+        const catalog = modeCatalog
+        body = h(
+          'div',
+          { className: 'wm-dialog-stack' },
+          switchModeRow,
+          h('div', { className: 'wm-dialog-section-title' }, translate('settings.modeList')),
+          catalog.status === 'loading' || catalog.status === 'idle'
+            ? h('div', { className: 'wm-note' }, translate('settings.modeLoading'))
+            : catalog.status === 'error'
+              ? h('div', { className: 'wm-note is-error' }, translate('settings.modeError', { error: catalog.error || '?' }))
+              : catalog.status === 'unsupported'
+                ? h('div', { className: 'wm-note is-warn' }, translate('settings.modeEmpty'))
+                : visibleModes.length === 0
+                  ? h('div', { className: 'wm-note' }, translate('settings.modeEmpty'))
+                  : h(
+                      'div',
+                      { className: 'wm-list', role: 'listbox', 'aria-label': translate('settings.modeList') },
+                      visibleModes.map(option =>
+                        h(
+                          'button',
+                          {
+                            key: option.id,
+                            type: 'button',
+                            role: 'option',
+                            'aria-selected': modeId === option.id,
+                            className: 'wm-row' + (modeId === option.id ? ' is-active' : ''),
+                            onClick: () => setModeId(option.id),
+                          },
+                          h(
+                            'span',
+                            { className: 'wm-row-name' },
+                            modeOptionName(option),
+                            option.id === modeCurrent.value
+                              ? h('span', { className: 'wm-tag' }, translate('settings.modeCurrentShort'))
+                              : null,
+                          ),
+                          modeDescription(option)
+                            ? h('span', { className: 'wm-row-desc' }, modeDescription(option))
+                            : null,
+                        ),
+                      ),
+                    ),
+          modeId !== '' && catalog.status === 'ready' && selectedMode === undefined
+            ? h('div', { className: 'wm-note is-warn' }, translate('settings.modeUnavailable'))
+            : null,
+          !runtime.sessionId
+            ? h('div', { className: 'wm-note' }, translate('settings.modeNeedSession'))
+            : modeCurrent.value === null
+              ? h('div', { className: 'wm-note' }, translate('settings.modeCurrentUnknown'))
+              : h('div', { className: 'wm-note' },
+                  translate('settings.modeCurrent', { name: modeLabelForId(modeCurrent.value) })),
+          modeCurrent.selectable === false
+            ? h('div', { className: 'wm-note is-warn' }, translate('settings.modeLockedNote'))
+            : null,
+          h('div', { className: 'wm-note' }, translate('settings.modeNote')),
+        )
+      } else if (type === 'window') {
+        body = h(
+          'div',
+          { className: 'wm-dialog-stack' },
+          renderModeRow(
+            translate('settings.windowModeLabel'),
+            windowMode,
+            [
+              { value: 'windowMinimize', label: translate('settings.typeWindowMinimize') },
+              { value: 'windowMaximize', label: translate('settings.typeWindowMaximize') },
+            ],
+            setWindowMode,
+          ),
+          h('div', { className: 'wm-note' }, translate('settings.windowNote')),
         )
       } else if (type === 'shortcut') {
         const modeRow = renderModeRow(
@@ -2880,10 +4216,11 @@ window.__ModuleLoader__.load({
           h('div', { className: 'wm-note' }, translate('settings.shortcutNote')),
         )
         body = shortcutMode === 'shortcut' ? customBody : dshBody
-      } else if (type === 'custom') {
+      } else if (type === 'quickCommand' && commandMode === 'custom') {
         body = h(
           'div',
           { className: 'wm-dialog-stack' },
+          commandModeRow,
           h(
             'label',
             { className: 'wm-field' },
@@ -2896,31 +4233,14 @@ window.__ModuleLoader__.load({
               onChange: event => setText(event.target.value),
             }),
           ),
+          h(MentionInserter, {
+            pluginsState: pluginsCatalog,
+            label: translate('settings.commandMentionButton'),
+            onInsert: plugin => setText(current => appendMentionText(current, pluginMentionText(plugin))),
+            onOpenChange: setMentionMenuOpen,
+            note: translate('settings.commandMentionNote'),
+          }),
           h('div', { className: 'wm-note' }, translate('settings.customNote')),
-        )
-      } else if (type === 'conversation') {
-        const isBack = conversationMode === NAV_BACK
-        const steps = historySteps(conversationMode)
-        body = h(
-          'div',
-          { className: 'wm-dialog-stack' },
-          renderModeRow(
-            translate('settings.conversationModeLabel'),
-            conversationMode,
-            [
-              { value: NAV_BACK, label: translate('settings.typePreviousConversation') },
-              { value: NAV_FORWARD, label: translate('settings.typeNextConversation') },
-            ],
-            setConversationMode,
-          ),
-          h('div', { className: 'wm-note' }, translate('settings.historyNote')),
-          h(
-            'div',
-            { className: 'wm-note' + (steps === 0 ? ' is-warn' : '') },
-            steps === 0
-              ? translate(isBack ? 'settings.historyNoPrevious' : 'settings.historyNoNext')
-              : translate(isBack ? 'settings.historyBackSteps' : 'settings.historyForwardSteps', { n: steps }),
-          ),
         )
       } else {
         body = h('div', { className: 'wm-note' }, translate('settings.emptyHelp'))
@@ -2934,7 +4254,7 @@ window.__ModuleLoader__.load({
             ? translate('settings.dialogSubtitleInner', { n: localIndex })
             : translate('settings.dialogSubtitleOuter', { n: localIndex }),
           onClose,
-          escapeDisabled: recording || menuOpen,
+          escapeDisabled: recording || selectMenuOpen || mentionMenuOpen,
           footer: [
             h('button', { key: 'cancel', type: 'button', className: 'wm-btn', onClick: onClose }, translate('settings.cancel')),
             h(
@@ -3061,6 +4381,11 @@ window.__ModuleLoader__.load({
       const sourceState = useStore(runtime.source)
       const panelsState = useStore(runtime.panels)
       const commandsState = useStore(runtime.commands)
+      useStore(runtime.permissionCatalog)
+      useStore(runtime.permissionCurrent)
+      useStore(runtime.modeCatalog)
+      useStore(runtime.modeCurrent)
+      useStore(runtime.plugins)
       useStore(runtime.localeTick)
       useStore(runtime.shortcutCatalog)
       const [active, setActive] = useState(0)
@@ -3076,6 +4401,9 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         runtime.closeSettings = props.close
         refreshPanels()
+        void ensurePermissionCatalog()
+        void ensureModeCatalog()
+        void ensurePlugins()
         return () => {
           if (runtime.closeSettings === props.close) runtime.closeSettings = null
         }
@@ -3085,6 +4413,8 @@ window.__ModuleLoader__.load({
         if (typeof sessionId === 'string' && sessionId !== '') {
           setSession(sessionId)
           void ensureCommands(sessionId)
+        } else {
+          setSession(null)
         }
       }, [sessionId])
 
@@ -3388,6 +4718,7 @@ window.__ModuleLoader__.load({
       .wm-row.is-active { background: var(--wm-soft-2); }
       .wm-row:focus-visible { outline: 2px solid var(--wm-accent); outline-offset: -2px; }
       .wm-row-name { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 12.5px; font-weight: 600; line-height: 1.4; }
+      .wm-row-title { font-weight: 650; }
       .wm-row-desc { color: var(--wm-muted); font-size: 11.5px; line-height: 1.45; overflow-wrap: anywhere; }
       .wm-code { font-family: var(--wm-mono); font-size: 12px; }
       .wm-tag { flex: none; padding: 1px 7px; border: 1px solid var(--wm-line); border-radius: 999px; color: var(--wm-muted); font-size: 10px; font-weight: 500; line-height: 1.6; }
@@ -3396,6 +4727,7 @@ window.__ModuleLoader__.load({
       .wm-field { display: flex; flex-direction: column; gap: 6px; }
       .wm-field-label { color: var(--wm-ink); font-size: 12px; font-weight: 600; }
       .wm-field-hint { color: var(--wm-muted); font-size: 11.5px; line-height: 1.55; }
+      .wm-field-hint.is-error { color: var(--dsw-alias-state-error-primary); }
       .wm-input { width: 100%; box-sizing: border-box; appearance: none; border: 1px solid var(--wm-line); border-radius: 10px; background: var(--wm-well); color: var(--wm-ink); font: inherit; font-size: 12.5px; line-height: 1.4; padding: 8px 11px; outline: none; transition: border-color var(--wm-fast) var(--wm-ease), box-shadow var(--wm-fast) var(--wm-ease); }
       .wm-input:hover { border-color: var(--wm-rail); }
       .wm-input:focus { border-color: var(--wm-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--wm-accent) 20%, transparent); }
@@ -3407,6 +4739,9 @@ window.__ModuleLoader__.load({
       .wm-note.is-warn { border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 42%, transparent); background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 8%, transparent); color: var(--dsw-alias-state-warn-primary); }
 
       .wm-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 2px; }
+      .wm-mention-insert { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+      .wm-mention-panel { width: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--wm-line); border-radius: 12px; background: var(--wm-well); }
+      .wm-mention-panel .wm-list { max-height: 180px; }
       .wm-btn { appearance: none; border: 1px solid var(--wm-line); border-radius: 999px; background: transparent; color: var(--wm-ink); font: inherit; font-size: 12px; font-weight: 550; line-height: 1.35; padding: 7px 14px; cursor: pointer; transition: background var(--wm-fast) var(--wm-ease), border-color var(--wm-fast) var(--wm-ease), color var(--wm-fast) var(--wm-ease), opacity 80ms linear; }
       .wm-btn:not(:disabled):hover { background: var(--wm-soft); border-color: var(--wm-rail); }
       .wm-btn:disabled { opacity: .45; cursor: not-allowed; }
@@ -3541,6 +4876,12 @@ window.__ModuleLoader__.load({
       runtime.disposed = false
       runtime.lang = langOf(ctx)
       try {
+        // Choose conversation is gone; drop the browser history it used to keep.
+        localStorage.removeItem(LEGACY_HISTORY_KEY)
+      } catch {
+        // Browser storage may be unavailable.
+      }
+      try {
         const slots = ctx.get('slots')
         reportDiag('apply', {
           version: VERSION,
@@ -3669,8 +5010,46 @@ window.__ModuleLoader__.load({
         }
       }, 'wheel-menu: panel catalog')
 
+      ctx.effect(() => {
+        const disposers = []
+        const watch = (install) => {
+          try {
+            const dispose = install()
+            if (typeof dispose === 'function') disposers.push(dispose)
+          } catch (failure) {
+            reportDiag('catalog-watch', { error: textError(failure) })
+          }
+        }
+        const refreshAll = () => {
+          void ensurePermissionCatalog(true)
+          void ensureModeCatalog(true)
+          void ensurePlugins(true)
+          if (runtime.sessionId) void ensureCommands(runtime.sessionId, true)
+        }
+        watch(() => ctx.remote.$on('permission-presets/catalog-changed', () => {
+          void ensurePermissionCatalog(true)
+        }))
+        watch(() => ctx.remote.$on('plugin-manager/changed', refreshAll))
+        watch(() => ctx.remote.$on('settings/document-updated', namespace => {
+          if (namespace !== 'agent-preset-registry') return
+          void ensureModeCatalog(true)
+        }))
+        watch(() => ctx.on('connection/reset', refreshAll))
+        return () => {
+          for (const dispose of disposers) {
+            try {
+              dispose()
+            } catch {
+              // ignore
+            }
+          }
+        }
+      }, 'wheel-menu: catalog invalidation')
+
       ctx.effect(() => () => {
         runtime.disposed = true
+        stopPermissionWatch()
+        stopModeWatch()
         runtime.closeSettings = null
         if (runtime.saveTimer !== null) {
           clearTimeout(runtime.saveTimer)
@@ -3715,12 +5094,24 @@ window.__ModuleLoader__.load({
       )
 
       refreshPanels()
+      void ensurePermissionCatalog()
+      void ensureModeCatalog()
+      void ensurePlugins()
       void loadConfig()
     }
 
     return {
       name: 'dsh-wheel-menu-client',
-      inject: ['slots', 'locale', 'remote', 'remote.commands', 'shortcuts'],
+      inject: [
+        'slots',
+        'locale',
+        'remote',
+        'remote.commands',
+        'remote.permissionPresets',
+        'remote.agentPresets',
+        'remote.pluginManager',
+        'shortcuts',
+      ],
       apply,
     }
   },
