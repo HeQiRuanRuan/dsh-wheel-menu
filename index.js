@@ -27,6 +27,9 @@ const WINDOW_ROUTE = '/dsh-wheel-menu/window'
 const MAX_BODY_BYTES = 1024 * 1024
 const MAX_DIAG_BYTES = 200 * 1024
 const CELL_COUNT = 24
+// Legacy 'default' keeps older Host payloads valid; the Client migrates it to
+// the first material theme ('dark').
+const SKIN_VALUES = new Set(['dark', 'light', 'glass', 'pink', 'default'])
 const CELL_TYPES = new Set([
   'empty',
   'command',
@@ -175,6 +178,7 @@ function validConfig(value) {
     if (!stringField(cell.id, 300)) return false
     if (cell.args !== undefined && !stringField(cell.args, 2000)) return false
   }
+  if (value.skin !== undefined && !SKIN_VALUES.has(value.skin)) return false
   const trigger = value.trigger
   if (trigger === undefined) return true
   if (trigger === null || typeof trigger !== 'object' || Array.isArray(trigger)) return false

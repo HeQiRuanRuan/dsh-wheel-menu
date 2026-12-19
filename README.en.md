@@ -15,11 +15,32 @@ wheel; release over a cell to run that cell's action.
 >   DSH's own permission confirmation**, including Full access and Auto review.
 >   Configure these cells deliberately.
 
-![The 24-cell radial menu](assets/wheel-menu.png)
+![The four wheel themes](assets/themes.png)
+
+*Four themes: Dark Classic, Light Classic, Glacier Glass, and Hot Pink.*
 
 ## What it does
 
 - **24 configurable cells.** 8 inner cells and 16 outer cells.
+- **Four appearance themes: Dark Classic, Light Classic, Glacier Glass, and Hot Pink.**
+  All four share the same two-ring, 24-wedge geometry, hit areas, and drag behaviour;
+  only their material and colour tokens change:
+  - **Dark Classic** — graphite gradient facets, hairline divisions, a radial hub,
+    and a bright pointer hover.
+  - **Light Classic** — warm-white diffused surfaces, a soft ambient shadow, and
+    dark labels.
+  - **Glacier Glass** — translucent blue-cyan facets, backdrop blur scoped to the
+    wheel disc, a radial hub, and — in the Settings preview — a Canvas ambient
+    layer with moving light, curves, and motes. A local glint follows the pointer.
+  - **Hot Pink** — rose gradient facets and a neon hover glow, with Canvas ribbons
+    and particles in the Settings preview.
+  Switch them from the 2×2 theme cards under **Settings → Wheel menu → Appearance**;
+  the choice saves automatically. New layouts and legacy `default` layouts start
+  with Dark Classic. Glass and Pink hold a static frame under
+  `prefers-reduced-motion`.
+  **The full-screen theme backdrop exists only in the Settings preview stage. The
+  live wheel paints just the floating wheel: no full-screen background, no tinted
+  overlay, and everything outside the wheel stays visible.**
 - **Action kinds.**
   - **Quick command** — a dropdown in the cell dialog selects one branch:
     - **DSH command** — fills the command, and optional arguments, into the
@@ -94,7 +115,7 @@ The package is a DSH bundle: `dsh.bundle.patch` mounts the `wheel-menu` row and
   as a plugin index to browse and install the bundle from **Discover**.
 
 The plugin currently runs in the DSH Web GUI on Windows and has been verified with
-DSH 0.3.0-rc.2.
+DSH 0.3.0-rc.4.
 
 ## Use
 
@@ -120,6 +141,12 @@ cells as the menu.
   dialog.
 - **Drag a configured cell onto another cell** to swap their positions. The
   change saves automatically.
+- **Appearance** — the 2×2 cards above the preview switch between **Dark Classic,
+  Light Classic, Glacier Glass, and Hot Pink**. Each card carries a round theme
+  swatch and a two-digit number; one `RENDER NOTES` block below the grid updates
+  with the current theme. The large stage below previews the theme's backdrop,
+  orbit lines, facets, hub, shadow, and Canvas ambient layer. That stage is
+  preview-only and is not carried into the live wheel. The choice saves automatically.
 
 The cell dialog configures one cell:
 
@@ -176,6 +203,25 @@ custom shortcut needs at least one modifier or a function key.
 
 **Trigger settings** holds the bundle's own switches: the enable switch, the
 drag distance that opens the menu, the centre dead zone, and the menu size.
+
+## Theme implementation
+
+Each theme owns a set of colour tokens: preview backdrop, facet highlights and
+shades, hairline stroke, label, accent, hub, shadow, and background gradient. The
+wheel remains 24 SVG sectors: alternating wedges use two opposite facet gradients,
+while the selected (or hovered) wedge brightens, takes the theme's accent outline,
+and gets the matching glow. The hub uses its own radial gradient, and the pointer
+glaze moves by updating the coordinates of an SVG `radialGradient`.
+
+The Settings preview's `canvas` ambient layer is **never mounted in the live wheel**.
+All four themes paint a soft pointer-following glow there; Glacier Glass adds
+screen-blended Bézier curves and suspended motes, while Hot Pink adds seven soft wide
+ribbons and particles. The loop is capped at about 30 fps and stops or restarts when
+`prefers-reduced-motion` changes. The live overlay creates no canvas and paints no
+full-screen backdrop or theme page colour: its transparent `.wm-scrim` only catches
+pointer input, leaving the interface outside the wheel visible. Glass backdrop blur
+is scoped to the wheel disc itself. Everything uses native SVG, CSS, and Canvas —
+no runtime dependency was added.
 
 ## Bundle layout
 
@@ -237,7 +283,7 @@ drag distance that opens the menu, the centre dead zone, and the menu size.
   (use DSH's Settings for that).
 - **Plugin mentions list installed bundles.** A package that is not installed in
   the current profile is reported as unavailable; plugin references, permissions,
-  and modes require the DSH 0.3.0-rc.2 client APIs used here.
+  and modes require the DSH 0.3.0-rc.4 client APIs used here.
 
 ## License
 

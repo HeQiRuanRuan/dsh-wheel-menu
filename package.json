@@ -1,8 +1,8 @@
 {
   "name": "dsh-wheel-menu",
-  "version": "1.4.0",
+  "version": "1.6.0",
   "type": "module",
-  "description": "Windows-only wheel menu for the DeepSeek Harness Web GUI: a two-ring radial menu whose 24 cells run Quick command actions (DSH commands, @plugin mentions, or custom commands), open plugin pages registered in the left sidebar, run Quick switch actions (permission presets or agent modes; permission switches take effect immediately without DSH's own risk confirmation), minimize or maximize the Desktop window, run DSH or custom shortcuts, or stay empty.",
+  "description": "Windows-only wheel menu for the DeepSeek Harness Web GUI: a two-ring radial menu whose 24 cells run Quick command actions (DSH commands, @plugin mentions, or custom commands), open plugin pages registered in the left sidebar, run Quick switch actions (permission presets or agent modes; permission switches take effect immediately without DSH's own risk confirmation), minimize or maximize the Desktop window, run DSH or custom shortcuts, or stay empty. Includes four wheel themes: Dark Classic, Light Classic, Glacier Glass (backdrop blur, Canvas ambient light, and pointer-following highlights), and Hot Pink (Canvas ribbons, particles, and a neon hover glow). Canvas ambient scenes are preview-only in Settings; opening the wheel paints just the wheel and leaves the interface around it visible.",
   "keywords": [
     "dsh",
     "deepseek-harness",
@@ -15,7 +15,7 @@
   "author": "HeQiRuanRuan",
   "license": "MIT",
   "engines": {
-    "dsh": "^0.3.0-rc.2"
+    "dsh": "^0.3.0-rc.4"
   },
   "repository": {
     "type": "git",

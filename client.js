@@ -20,7 +20,11 @@ window.__ModuleLoader__.load({
     const STORAGE_KEY = 'dsh.wheel-menu.config.v1'
     const LEGACY_HISTORY_KEY = 'dsh.wheel-menu.conversation-history.v1'
     const OPEN_CLASS = 'dsh-wheel-menu-open'
-    const VERSION = '1.4.0'
+    // Keep this in sync with DSH's modalSelector. The wheel must not open over
+    // a modal layer, and a DSH shortcut invoked from the wheel must carry the
+    // same modal identity its own keyboard router would see.
+    const MODAL_SELECTOR = '[role="dialog"][aria-modal="true"], [data-menu-popup], [role="menu"]'
+    const VERSION = '1.6.0'
     const CELL_COUNT = 24
     const INNER_COUNT = 8
     const OUTER_COUNT = 16
@@ -67,7 +71,57 @@ window.__ModuleLoader__.load({
     const PLUGIN_PACKAGE = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/u
     const WINDOW_TYPES = new Set(['windowMinimize', 'windowMaximize'])
     const DEFAULT_TRIGGER = { enabled: true, dragThreshold: 8, deadZone: 58, size: 440 }
+    const THEMES = ['dark', 'light', 'glass', 'pink']
+    const DEFAULT_THEME = 'dark'
+    const THEME_META = [
+      {
+        id: 'dark',
+        nameKey: 'settings.themeDark',
+        noteKey: 'settings.themeNoteDark',
+        number: '01',
+        swatch: 'linear-gradient(135deg,#22242a 50%,#737781 50%)',
+        swatchRing: 'rgba(115,119,129,.26)',
+      },
+      {
+        id: 'light',
+        nameKey: 'settings.themeLight',
+        noteKey: 'settings.themeNoteLight',
+        number: '02',
+        swatch: 'linear-gradient(135deg,#fafafa 50%,#aeb4bc 50%)',
+        swatchRing: 'rgba(174,180,188,.3)',
+      },
+      {
+        id: 'glass',
+        nameKey: 'settings.themeGlass',
+        noteKey: 'settings.themeNoteGlass',
+        number: '03',
+        swatch: 'linear-gradient(135deg,#b2f5ff,#326c91)',
+        swatchRing: 'rgba(130,237,255,.26)',
+      },
+      {
+        id: 'pink',
+        nameKey: 'settings.themePink',
+        noteKey: 'settings.themeNotePink',
+        number: '04',
+        swatch: 'linear-gradient(135deg,#ff4fa3,#ffb0d5)',
+        swatchRing: 'rgba(255,114,189,.28)',
+      },
+    ]
+    const THEME_BY_ID = new Map(THEME_META.map(theme => [theme.id, theme]))
+    const AMBIENT_MOTES = Array.from({ length: 46 }, (_, i) => ({
+      x: ((i * 127.1) % 997) / 997,
+      y: ((i * 311.7) % 991) / 991,
+      r: 1 + (i % 4) * 0.7,
+      speed: 0.18 + (i % 7) * 0.035,
+      seed: i * 2.41,
+    }))
     const DRAG_START_DISTANCE = 6
+    let WHEEL_UID = 0
+
+    function normalizeTheme(raw) {
+      // Unknown values and the legacy 'default' spelling both use Dark Classic.
+      return THEMES.includes(raw) ? raw : DEFAULT_THEME
+    }
 
     /* ------------------------------------------------------------------ */
     /* Copy                                                               */
@@ -111,6 +165,20 @@ window.__ModuleLoader__.load({
       'settings.wheelSize': 'Wheel size',
       'settings.wheelSizeHint': 'Preferred diameter; the wheel shrinks to fit a small window (280–560 px).',
       'settings.resetTrigger': 'Reset trigger settings',
+      'settings.appearance': 'Appearance',
+      'settings.themeDark': 'Dark Classic',
+      'settings.themeLight': 'Light Classic',
+      'settings.themeGlass': 'Glacier Glass',
+      'settings.themePink': 'Hot Pink',
+      'settings.themeNoteDark': 'Graphite facets · hairline divisions · pointer hover highlight',
+      'settings.themeNoteLight': 'Warm-white diffused light · hairline divisions · soft ambient shadow',
+      'settings.themeNoteGlass':
+        'Canvas ambient light · translucent gradients and backdrop blur · pointer-following highlights',
+      'settings.themeNotePink': 'Canvas ribbons and particles · rose gradients · neon hover glow',
+      'settings.currentTheme': 'Current theme · {name}',
+      'settings.renderNotes': 'RENDER NOTES',
+      'settings.appearanceHint':
+        'Four wheel themes: Dark Classic, Light Classic, Glacier Glass and Hot Pink. Each theme restyles the wheel’s facets, strokes, hub and shadow; Glacier Glass and Hot Pink add a Canvas ambient stage here in Settings. That stage is a preview only: opening the wheel shows just the wheel over the current interface, without covering it with a backdrop. Changes save automatically.',
       'settings.emptyHelp': 'An empty cell closes the wheel without running anything.',
       'settings.doubleClickHint': 'Single-click to select a cell; double-click to configure it.',
       'settings.triggerSettings': 'Trigger settings',
@@ -351,6 +419,19 @@ window.__ModuleLoader__.load({
       'settings.wheelSize': '轮盘大小',
       'settings.wheelSizeHint': '期望的直径；窗口较小时会自动缩小（280–560 px）。',
       'settings.resetTrigger': '恢复默认触发设置',
+      'settings.appearance': '外观方案',
+      'settings.themeDark': '深色经典',
+      'settings.themeLight': '浅色经典',
+      'settings.themeGlass': '冰川玻璃',
+      'settings.themePink': '猛男粉',
+      'settings.themeNoteDark': '双环 SVG 扇区 · 石墨明暗分层 · 指针悬停提亮',
+      'settings.themeNoteLight': '暖白漫反射 · 细线分区 · 柔和环境阴影',
+      'settings.themeNoteGlass': 'Canvas 环境光 · 透光渐变与背景模糊 · 指针追光与折射感高光',
+      'settings.themeNotePink': 'Canvas 丝带流光与粒子 · 玫粉渐层 · 悬停霓虹辉光',
+      'settings.currentTheme': '当前主题 · {name}',
+      'settings.renderNotes': 'RENDER NOTES',
+      'settings.appearanceHint':
+        '四套轮盘主题：深色经典、浅色经典、冰川玻璃和猛男粉。每套主题都会改变轮盘的切面、描边、中心圆盘与投影；冰川玻璃和猛男粉还会在设置页的预览舞台中显示 Canvas 环境光、丝带与粒子。预览舞台只用于看效果：实际打开轮盘时只显示悬浮轮盘，不绘制全屏背景，也不会遮住当前界面。切换会自动保存。',
       'settings.emptyHelp': '空白格只用于留白；在它上面松开不会执行任何功能。',
       'settings.doubleClickHint': '单击选中格子，双击打开配置。',
       'settings.triggerSettings': '触发设置',
@@ -645,6 +726,7 @@ window.__ModuleLoader__.load({
     function defaultConfig() {
       return {
         version: 1,
+        skin: DEFAULT_THEME,
         trigger: { ...DEFAULT_TRIGGER },
         cells: Array.from({ length: CELL_COUNT }, emptyCell),
         seededPanels: false,
@@ -698,6 +780,7 @@ window.__ModuleLoader__.load({
         deadZone: clamp(Math.round(numberOr(trigger.deadZone, DEFAULT_TRIGGER.deadZone)), 36, 110),
         size: clamp(Math.round(numberOr(trigger.size, DEFAULT_TRIGGER.size)), 280, 560),
       }
+      base.skin = normalizeTheme(raw.skin)
       if (Array.isArray(raw.cells) && raw.cells.length === CELL_COUNT) {
         base.cells = raw.cells.map(normalizeCell)
       }
@@ -1059,7 +1142,11 @@ window.__ModuleLoader__.load({
       if (!entry) return ''
       if (Array.isArray(entry.keys) && entry.keys.length > 0) {
         try {
-          return entry.keys.join('')
+          // DSH 0.3 represents a two-key chord as adjacent key tokens. Its
+          // Windows labels insert "+" as a token between modifiers and keys;
+          // spacing every token first also keeps the two ordinary keys apart.
+          const text = entry.keys.join(' ')
+          return text.replace(/\s+\+\s+/gu, '+')
         } catch {
           // Fall back to ARIA below.
         }
@@ -1084,9 +1171,9 @@ window.__ModuleLoader__.load({
           : 'page'
       let modal = null
       try {
-        const dialogs = document.querySelectorAll('[role="dialog"], [aria-modal="true"]')
-        const top = dialogs[dialogs.length - 1]
-        if (top instanceof HTMLElement) modal = top.dataset.shortcutModal || 'other'
+        const layers = document.querySelectorAll(MODAL_SELECTOR)
+        const top = layers[layers.length - 1]
+        if (top instanceof HTMLElement) modal = top.dataset.shortcutModal ?? 'other'
       } catch {
         // A missing modal is the normal wheel case.
       }
@@ -2404,18 +2491,228 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function radialPath(cx, cy, inner, outer, angle) {
-      const [x0, y0] = polarPoint(cx, cy, inner, angle)
-      const [x1, y1] = polarPoint(cx, cy, outer, angle)
-      return 'M' + x0.toFixed(2) + ' ' + y0.toFixed(2) + 'L' + x1.toFixed(2) + ' ' + y1.toFixed(2)
+    function cellAngleAt(index) {
+      const inner = index < INNER_COUNT
+      const local = inner ? index : index - INNER_COUNT
+      const count = inner ? INNER_COUNT : OUTER_COUNT
+      return -Math.PI / 2 + local * ((Math.PI * 2) / count)
     }
 
     /*
-     * The wheel is drawn as one continuous disc, three hairline circles and a
-     * set of radial separators. Wedges only carry a fill, so nothing depends on
-     * a stroke landing on a whole pixel: every value is rounded to the device
-     * grid before it reaches the SVG, and no filter or scaled animation is put
-     * on the layer, which is what kept the previous version fuzzy.
+     * The expressive themes get a small Canvas backdrop inside the settings
+     * preview stage only. It is deliberately isolated from the wheel geometry:
+     * the SVG stays crisp and accessible, while the canvas paints light,
+     * ribbons and motes behind the preview wheel. The live overlay never mounts
+     * this component, so opening the wheel leaves the surrounding GUI visible.
+     * The draw routine follows the reference design's parameters (30 fps cap, a
+     * pointer-centred glass glow and screen-blended pink ribbons) and skips
+     * every animation for prefers-reduced-motion.
+     */
+    function ThemeAmbient(props) {
+      const theme = normalizeTheme(props.theme)
+      const canvasRef = useRef(null)
+
+      useEffect(() => {
+        const canvas = canvasRef.current
+        if (!canvas) return undefined
+        const ctx = canvas.getContext('2d')
+        if (!ctx) return undefined
+
+        let width = 0
+        let height = 0
+        let frame = 0
+        let lastPaint = 0
+        let stopped = false
+        const pointer = { x: 0.53, y: 0.46 }
+        const motionQuery = typeof window.matchMedia === 'function'
+          ? window.matchMedia('(prefers-reduced-motion: reduce)')
+          : null
+        let reduced = motionQuery !== null && motionQuery.matches
+        const animated = theme === 'glass' || theme === 'pink'
+        const colors =
+          {
+            dark: ['#aeb9d0', '#5e6a82'],
+            light: ['#fff4dc', '#bdc7d1'],
+            glass: ['#52d8ff', '#596cff', '#aff8ff'],
+            pink: ['#ff4fa3', '#ff8bc9', '#d32678'],
+          }[theme] || ['#8aa']
+
+        function glow(x, y, radius, inner, outer) {
+          const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius)
+          gradient.addColorStop(0, inner)
+          gradient.addColorStop(1, outer)
+          return gradient
+        }
+
+        function paint(now) {
+          if (width < 1 || height < 1) return
+          const phase = now * 0.00018
+          const px = pointer.x * width
+          const py = pointer.y * height
+          const scale = Math.max(0.68, Math.min(1.28, Math.max(width, height) / 1000))
+          ctx.clearRect(0, 0, width, height)
+
+          if (theme === 'glass') {
+            ctx.save()
+            for (let i = 0; i < 5; i += 1) {
+              const x = px + (i - 2) * width * 0.16 + Math.sin(phase * 5 + i) * 70 * scale
+              const y = py + Math.cos(phase * 4 + i * 0.8) * 100 * scale
+              ctx.fillStyle = glow(x, y, width * 0.33, colors[i % 3] + '42', 'rgba(0,0,0,0)')
+              ctx.fillRect(0, 0, width, height)
+            }
+            ctx.globalCompositeOperation = 'screen'
+            for (let i = 0; i < 8; i += 1) {
+              const y = height * (0.18 + i * 0.095) + Math.sin(phase * 9 + i) * 17 * scale
+              ctx.beginPath()
+              ctx.moveTo(0, y)
+              ctx.bezierCurveTo(
+                width * 0.28,
+                y - 70 * scale + Math.sin(phase * 4 + i) * 25 * scale,
+                width * 0.64,
+                y + 65 * scale,
+                width,
+                y - 28 * scale,
+              )
+              ctx.strokeStyle = colors[i % 3] + '29'
+              ctx.lineWidth = (2 + (i % 3) * 2) * scale
+              ctx.shadowBlur = 22 * scale
+              ctx.shadowColor = colors[i % 3]
+              ctx.stroke()
+            }
+            ctx.restore()
+          } else if (theme === 'pink') {
+            ctx.save()
+            ctx.globalCompositeOperation = 'screen'
+            for (let i = 0; i < 7; i += 1) {
+              const y = height * (0.25 + i * 0.09)
+              ctx.beginPath()
+              ctx.moveTo(-30 * scale, y)
+              ctx.bezierCurveTo(
+                width * 0.25,
+                y + Math.sin(phase * 8 + i) * 95 * scale,
+                width * 0.72,
+                y - 90 * scale + Math.cos(phase * 6 + i) * 80 * scale,
+                width + 30 * scale,
+                y + Math.sin(phase * 5 + i) * 45 * scale,
+              )
+              const gradient = ctx.createLinearGradient(0, y, width, y)
+              gradient.addColorStop(0, colors[i % 3] + '00')
+              gradient.addColorStop(0.48, colors[i % 3] + '47')
+              gradient.addColorStop(1, colors[(i + 1) % 3] + '00')
+              ctx.strokeStyle = gradient
+              ctx.lineWidth = (24 + (i % 3) * 11) * scale
+              ctx.shadowBlur = 35 * scale
+              ctx.shadowColor = colors[i % 3]
+              ctx.stroke()
+            }
+            ctx.restore()
+          } else {
+            ctx.fillStyle = glow(px, py, width * 0.38, colors[0] + '16', 'rgba(0,0,0,0)')
+            ctx.fillRect(0, 0, width, height)
+          }
+
+          if (animated) {
+            ctx.save()
+            for (const mote of AMBIENT_MOTES) {
+              const x = (mote.x * width + Math.sin(phase * 8 + mote.seed) * 18 * scale + width) % width
+              // Keep the wrapped value non-negative: JavaScript's remainder
+              // keeps the dividend's sign, which would hide motes after a few
+              // minutes of upward travel.
+              const y = (((mote.y * height - phase * mote.speed * 120 * scale) % height) + height) % height
+              ctx.beginPath()
+              ctx.arc(x, y, mote.r * scale, 0, Math.PI * 2)
+              ctx.fillStyle = colors[Math.floor(mote.seed) % colors.length] + '65'
+              ctx.shadowColor = colors[0]
+              ctx.shadowBlur = (theme === 'glass' ? 11 : 6) * scale
+              ctx.fill()
+            }
+            ctx.restore()
+          }
+        }
+
+        function resize() {
+          const rect = canvas.getBoundingClientRect()
+          if (rect.width < 1 || rect.height < 1) return
+          width = rect.width
+          height = rect.height
+          const dpr = Math.min(window.devicePixelRatio || 1, 2)
+          canvas.width = Math.max(1, Math.round(width * dpr))
+          canvas.height = Math.max(1, Math.round(height * dpr))
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+          if (!animated || reduced) paint(0)
+        }
+
+        function loop(now) {
+          if (stopped) return
+          frame = requestAnimationFrame(loop)
+          if (now - lastPaint < 32) return
+          lastPaint = now
+          paint(now)
+        }
+
+        function syncMotion() {
+          if (stopped || motionQuery === null) return
+          const next = motionQuery.matches
+          if (next === reduced) return
+          reduced = next
+          cancelAnimationFrame(frame)
+          frame = 0
+          if (next) {
+            if (animated) paint(0)
+          } else if (animated) {
+            lastPaint = 0
+            frame = requestAnimationFrame(loop)
+          }
+        }
+
+        function onPointerMove(event) {
+          const rect = canvas.getBoundingClientRect()
+          if (rect.width < 1 || rect.height < 1) return
+          const x = (event.clientX - rect.left) / rect.width
+          const y = (event.clientY - rect.top) / rect.height
+          if (x < 0 || x > 1 || y < 0 || y > 1) return
+          pointer.x = x
+          pointer.y = y
+          if (!animated) paint(0)
+        }
+
+        resize()
+        const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(resize) : null
+        if (observer) observer.observe(canvas)
+        else window.addEventListener('resize', resize)
+        window.addEventListener('pointermove', onPointerMove, { passive: true })
+        if (motionQuery) {
+          if (typeof motionQuery.addEventListener === 'function') motionQuery.addEventListener('change', syncMotion)
+          else if (typeof motionQuery.addListener === 'function') motionQuery.addListener(syncMotion)
+        }
+        if (animated && !reduced) frame = requestAnimationFrame(loop)
+
+        return () => {
+          stopped = true
+          cancelAnimationFrame(frame)
+          if (observer) observer.disconnect()
+          else window.removeEventListener('resize', resize)
+          window.removeEventListener('pointermove', onPointerMove)
+          if (motionQuery) {
+            if (typeof motionQuery.removeEventListener === 'function') motionQuery.removeEventListener('change', syncMotion)
+            else if (typeof motionQuery.removeListener === 'function') motionQuery.removeListener(syncMotion)
+          }
+        }
+      }, [theme])
+
+      return h('canvas', {
+        ref: canvasRef,
+        className: 'wm-ambient-canvas',
+        'aria-hidden': true,
+      })
+    }
+
+    /*
+     * One wheel geometry paints all four themes. Each theme supplies the
+     * gradient stops, hairline stroke, hub, glow and backdrop tokens, so the
+     * targets, hit areas and drag behaviour never fork between appearances.
+     * Every wedge is rounded to its own two-colour facet gradient; selection
+     * brightens the whole sector and adds the themed accent outline plus glow.
      */
     function WheelSurface(props) {
       const size = props.size
@@ -2425,12 +2722,40 @@ window.__ModuleLoader__.load({
       const cy = Math.round(size / 2)
       const interactive = props.interactive === true
       const selected = props.selected
+      const theme = normalizeTheme(props.theme || props.skin)
+      const glass = theme === 'glass'
+      const trackPointer = props.trackPointer === true
       const groupRefs = useRef([])
       const innerStep = (Math.PI * 2) / INNER_COUNT
       const outerStep = (Math.PI * 2) / OUTER_COUNT
       const cells = props.cells
       const compact = size < 300
-      const inset = 1.5
+      // Slivers are kept close to the reference's hairline seams. The hit
+      // paths still cover the whole band, so the small visual gap never creates
+      // a dead strip between two cells.
+      const inset = Math.max(0.35, Math.min(0.65, size * 0.0012))
+      // The settings preview parks the pointer glaze on the selected cell. The
+      // live overlay instead moves the gradient under the pointer (see
+      // WheelOverlay); it starts at the hub while the pointer is in the dead zone.
+      const hasSelection = typeof selected === 'number'
+      const lightAngle = hasSelection ? cellAngleAt(selected) : 0
+      const lightDX = Math.cos(lightAngle)
+      const lightDY = Math.sin(lightAngle)
+      const glazeOffset = hasSelection && !trackPointer ? geometry.outer * 0.34 : 0
+      const glazeX = Math.round(cx + lightDX * glazeOffset)
+      const glazeY = Math.round(cy + lightDY * glazeOffset)
+      const glazeRadius = Math.max(54, geometry.outer * 0.6)
+      const instanceRef = useRef(null)
+      if (instanceRef.current === null) {
+        WHEEL_UID += 1
+        instanceRef.current = 'wmw' + WHEEL_UID
+      }
+      const gradientIds = {
+        facetA: instanceRef.current + '-facet-a',
+        facetB: instanceRef.current + '-facet-b',
+        hub: instanceRef.current + '-hub',
+        glaze: instanceRef.current + '-glaze',
+      }
 
       const surfaceRef = useRef(null)
       const chipRef = useRef(null)
@@ -2574,18 +2899,18 @@ window.__ModuleLoader__.load({
         [],
       )
 
-      const separators = []
       const sectors = []
       for (let index = 0; index < CELL_COUNT; index += 1) {
         const inner = index < INNER_COUNT
-        const localIndex = inner ? index : index - INNER_COUNT
         const count = inner ? INNER_COUNT : OUTER_COUNT
         const step = inner ? innerStep : outerStep
         const bandInner = inner ? geometry.inner : geometry.middle
         const bandOuter = inner ? geometry.middle : geometry.outer
         const midRadius = (bandInner + bandOuter) / 2
-        const angle = -Math.PI / 2 + localIndex * step
-        const pad = 1 / midRadius
+        const angle = cellAngleAt(index)
+        const pad = 0.3 / midRadius
+        // All four themes share the same wedge geometry. Each path carries its
+        // own hairline stroke, so the seams read as fine shared dividers.
         const path = sectorPath(cx, cy, bandInner + inset, bandOuter - inset, angle - step / 2 + pad, angle + step / 2 - pad)
         // The whole band stays clickable, so the seam between two cells never
         // becomes a dead strip during a drag.
@@ -2593,18 +2918,17 @@ window.__ModuleLoader__.load({
         const cell = cells[index] || emptyCell()
         const isEmpty = isEmptyCell(cell)
         const isSelected = selected === index
+        const isDragSource = dragView !== null && dragView.from === index
+        const isDropTarget = dragView !== null && dragView.target === index
         const label = cellShortLabel(cell)
-        const fontSize = inner ? (compact ? 10.5 : 12) : (compact ? 9.5 : 11)
+        const fontSize = inner ? (compact ? 10.5 : 12) : (compact ? 9.3 : 10.5)
         const arcWidth = (Math.PI * 2 * midRadius) / count
         const lines = splitLabel(label, arcWidth * 0.86, fontSize)
         const lineStep = fontSize + 2
         const firstY = lines.length > 1 ? -((lines.length - 1) * lineStep) / 2 + fontSize * 0.35 : fontSize * 0.35
         const groupTransform =
-          'translate(' +
-          Math.round(cx + Math.cos(angle) * midRadius) +
-          ' ' +
-          Math.round(cy + Math.sin(angle) * midRadius) +
-          ')'
+          `translate(${Math.round(cx + Math.cos(angle) * midRadius)} ` +
+          `${Math.round(cy + Math.sin(angle) * midRadius)})`
         const content = lines.map((line, lineIndex) =>
           h(
             'text',
@@ -2612,19 +2936,14 @@ window.__ModuleLoader__.load({
               key: 'text-' + lineIndex,
               x: 0,
               y: Math.round(firstY + lineIndex * lineStep),
-              className: 'wm-cell-text' + (isSelected ? ' is-selected' : ''),
+              className:
+                'wm-cell-text' +
+                (inner ? ' is-inner' : ' is-outer') +
+                (isSelected ? ' is-selected' : ''),
               style: { fontSize: fontSize + 'px' },
             },
             line,
           ),
-        )
-
-        separators.push(
-          h('path', {
-            key: 'separator-' + index,
-            d: radialPath(cx, cy, bandInner, bandOuter, angle + step / 2),
-            className: 'wm-separator',
-          }),
         )
 
         sectors.push(
@@ -2638,8 +2957,8 @@ window.__ModuleLoader__.load({
                 (isSelected ? ' is-selected' : '') +
                 (interactive ? ' is-interactive' : '') +
                 (canDrag && !isEmpty ? ' is-draggable' : '') +
-                (dragView !== null && dragView.from === index ? ' is-drag-source' : '') +
-                (dragView !== null && dragView.target === index ? ' is-drop-target' : ''),
+                (isDragSource ? ' is-drag-source' : '') +
+                (isDropTarget ? ' is-drop-target' : ''),
               role: interactive ? 'button' : undefined,
               tabIndex: interactive ? (isSelected ? 0 : -1) : undefined,
               ref: interactive
@@ -2691,7 +3010,11 @@ window.__ModuleLoader__.load({
                 : undefined,
             },
             h('path', { d: hitPath, className: 'wm-sector-hit' }),
-            h('path', { d: path, className: 'wm-sector-shape' }),
+            h('path', {
+              d: path,
+              className: 'wm-sector-shape',
+              fill: 'url(#' + (index % 2 ? gradientIds.facetB : gradientIds.facetA) + ')',
+            }),
             h('g', { className: 'wm-cell-group', transform: groupTransform }, ...content),
           ),
         )
@@ -2728,38 +3051,97 @@ window.__ModuleLoader__.load({
       }
 
       const hubSize = Math.max(76, geometry.inner * 2 - 20)
+      const themeDefs = h(
+        'defs',
+        null,
+        h(
+          'linearGradient',
+          { id: gradientIds.facetA, x1: '0', y1: '0', x2: '1', y2: '1' },
+          h('stop', { offset: '0', className: 'wm-stop-hi' }),
+          h('stop', { offset: '1', className: 'wm-stop-slice' }),
+        ),
+        h(
+          'linearGradient',
+          { id: gradientIds.facetB, x1: '1', y1: '0', x2: '0', y2: '1' },
+          h('stop', { offset: '0', className: 'wm-stop-slice2' }),
+          h('stop', { offset: '1', className: 'wm-stop-hi' }),
+        ),
+        h(
+          'radialGradient',
+          { id: gradientIds.hub },
+          h('stop', { offset: '0', className: 'wm-stop-hub-hi' }),
+          h('stop', { offset: '1', className: 'wm-stop-center' }),
+        ),
+        h(
+          'radialGradient',
+          {
+            id: gradientIds.glaze,
+            gradientUnits: 'userSpaceOnUse',
+            cx: glazeX,
+            cy: glazeY,
+            r: glazeRadius,
+            ref: props.glazeRef,
+          },
+          h('stop', { offset: '0', stopColor: '#ffffff', stopOpacity: '.2' }),
+          h('stop', { offset: '.35', stopColor: 'var(--wm-theme-accent)', stopOpacity: '.09' }),
+          h('stop', { offset: '1', stopColor: '#ffffff', stopOpacity: '0' }),
+        ),
+      )
+      const hubRadius = Math.max(24, geometry.inner - 1.2)
+      const sheetRadius = geometry.outer
 
       return h(
         'div',
         {
-          className: 'wm-wheel-surface' + (dragView === null ? '' : ' is-dragging'),
+          className:
+            'wm-wheel-surface wm-skin-' +
+            theme +
+            (trackPointer ? ' is-pointer-tracking' : '') +
+            (dragView === null ? '' : ' is-dragging'),
+          'data-wm-theme': theme,
           ref: surfaceRef,
           style: { width: size + 'px', height: size + 'px' },
         },
+        glass
+          ? h('div', {
+              className: 'wm-glass-sheet',
+              'aria-hidden': true,
+              style: {
+                left: cx - sheetRadius + 'px',
+                top: cy - sheetRadius + 'px',
+                width: sheetRadius * 2 + 'px',
+                height: sheetRadius * 2 + 'px',
+              },
+            })
+          : null,
         h(
           'svg',
           {
+            className: 'wm-main',
             width: size,
             height: size,
             viewBox: '0 0 ' + size + ' ' + size,
             'aria-hidden': interactive ? undefined : true,
             focusable: 'false',
           },
+          themeDefs,
           h('circle', { cx: cx, cy: cy, r: geometry.outer, className: 'wm-disc' }),
-          h('g', { className: 'wm-separators' }, separators),
-          h('circle', { cx: cx, cy: cy, r: geometry.middle - 0.5, className: 'wm-split' }),
           sectors,
-          h('circle', { cx: cx, cy: cy, r: geometry.inner, className: 'wm-hub-fill' }),
           h('circle', {
             cx: cx,
             cy: cy,
-            r: geometry.inner + 0.5,
-            // The overlay lights the hub ring for the cell being aimed at. The
-            // settings preview always has a selection, so it keeps the quiet
-            // hairline instead of showing a permanent bright ring.
-            className: 'wm-hub-ring' + (!interactive && selectedCell ? ' is-active' : ''),
+            r: geometry.outer,
+            className: 'wm-pointer-glaze',
+            fill: 'url(#' + gradientIds.glaze + ')',
+            pointerEvents: 'none',
           }),
-          h('circle', { cx: cx, cy: cy, r: geometry.outer - 0.5, className: 'wm-rim' }),
+          h('circle', {
+            cx: cx,
+            cy: cy,
+            r: hubRadius,
+            className: 'wm-hub-fill',
+            fill: 'url(#' + gradientIds.hub + ')',
+          }),
         ),
         h(
           'div',
@@ -2818,6 +3200,7 @@ window.__ModuleLoader__.load({
       const sessionId = useCurrentSession(props.useSessions)
       const configRef = useRef(config)
       configRef.current = config
+      const theme = normalizeTheme(config.skin)
 
       const pointer = useRef({
         phase: 'idle',
@@ -2829,6 +3212,7 @@ window.__ModuleLoader__.load({
         suppressUntil: 0,
         guardUntil: 0,
       })
+      const glazeRef = useRef(null)
 
       useEffect(() => {
         if (typeof sessionId === 'string' && sessionId !== '') {
@@ -2887,6 +3271,9 @@ window.__ModuleLoader__.load({
           document.documentElement.classList.add(OPEN_CLASS)
           currentPointer.selected = null
           setWheel({ center, size, selected: null })
+          const pointerX = event.clientX
+          const pointerY = event.clientY
+          requestAnimationFrame(() => updateGlaze(pointerX, pointerY))
           if (event.cancelable) event.preventDefault()
         }
 
@@ -2905,14 +3292,41 @@ window.__ModuleLoader__.load({
           setWheel(previous => (previous ? { ...previous, selected: next } : previous))
         }
 
+        function updateGlaze(clientX, clientY) {
+          const glaze = glazeRef.current
+          if (
+            glaze === null ||
+            currentPointer.phase !== 'open' ||
+            currentPointer.size <= 0
+          ) {
+            return
+          }
+          const dx = clientX - currentPointer.center.x
+          const dy = clientY - currentPointer.center.y
+          const max = currentPointer.size / 2 - 7
+          const distance = Math.hypot(dx, dy)
+          const scale = distance > max && distance > 0 ? max / distance : 1
+          // The pointer glaze lives on the radial gradient in SVG user units:
+          // one pixel in this viewBox equals one pixel of the placed wheel.
+          const origin = currentPointer.size / 2
+          if (typeof glaze.setAttribute === 'function') {
+            glaze.setAttribute('cx', (origin + dx * scale).toFixed(1))
+            glaze.setAttribute('cy', (origin + dy * scale).toFixed(1))
+          }
+        }
+
         function modalOpen() {
           try {
-            const dialog = document.querySelector('[role="dialog"][aria-modal="true"]')
-            if (dialog === null) return false
-            const rect = dialog.getBoundingClientRect()
-            if (rect.width < 4 || rect.height < 4) return false
-            const style = window.getComputedStyle(dialog)
-            return style.visibility !== 'hidden' && style.display !== 'none'
+            // Menus can leave hidden role="menu" nodes mounted, so inspect
+            // every layer instead of letting the first hidden node mask a
+            // visible dialog or popup later in document order.
+            for (const modal of document.querySelectorAll(MODAL_SELECTOR)) {
+              const rect = modal.getBoundingClientRect()
+              if (rect.width < 4 || rect.height < 4) continue
+              const style = window.getComputedStyle(modal)
+              if (style.visibility !== 'hidden' && style.display !== 'none') return true
+            }
+            return false
           } catch {
             return false
           }
@@ -2983,6 +3397,7 @@ window.__ModuleLoader__.load({
               return
             }
             updateSelection(event, cfg)
+            updateGlaze(event.clientX, event.clientY)
             if (event.cancelable) event.preventDefault()
             event.stopPropagation()
           }
@@ -3094,7 +3509,10 @@ window.__ModuleLoader__.load({
                 deadZone: config.trigger.deadZone,
                 cells: config.cells,
                 selected: wheel.selected,
+                theme,
                 interactive: false,
+                trackPointer: true,
+                glazeRef,
               }),
             )
 
@@ -3109,9 +3527,16 @@ window.__ModuleLoader__.load({
             )
 
       if (wheelNode === null && toastNode === null) return null
+      // The full theme stage (backdrop, orbit lines, Canvas light) belongs to
+      // the settings preview only. In the live overlay the user needs to keep
+      // seeing the page underneath, so the scrim is a transparent pointer
+      // catcher and the wheel is the only painted surface.
       return h(
         'div',
-        { className: 'wm-wheel-layer' },
+        {
+          className: 'wm-wheel-layer wm-skin-' + theme,
+          'data-wm-theme': theme,
+        },
         wheelNode === null ? null : h('div', { className: 'wm-scrim', key: 'scrim' }),
         wheelNode,
         toastNode,
@@ -3189,6 +3614,67 @@ window.__ModuleLoader__.load({
           },
         }),
         h('span', { className: 'wm-field-hint' }, props.hint),
+      )
+    }
+
+    function AppearanceControl(props) {
+      const value = normalizeTheme(props.value)
+      const current = THEME_BY_ID.get(value) || THEME_META[0]
+      const currentName = translate(current.nameKey)
+      return h(
+        'div',
+        { className: 'wm-appearance' },
+        h(
+          'div',
+          { className: 'wm-theme-head' },
+          h('strong', { className: 'wm-appearance-label' }, translate('settings.appearance')),
+          h('span', { className: 'wm-theme-count' }, '4 STYLES'),
+        ),
+        h(
+          'div',
+          {
+            className: 'wm-theme-grid',
+            role: 'group',
+            'aria-label': translate('settings.appearance'),
+            title: translate('settings.appearanceHint'),
+          },
+          ...THEME_META.map(theme =>
+            h(
+              'button',
+              {
+                key: theme.id,
+                type: 'button',
+                className: 'wm-theme-card' + (value === theme.id ? ' is-active' : ''),
+                'data-theme': theme.id,
+                'aria-pressed': value === theme.id,
+                onClick: () => {
+                  if (value !== theme.id) props.onChange(theme.id)
+                },
+              },
+              h('i', {
+                className: 'wm-theme-swatch',
+                'aria-hidden': true,
+                style: {
+                  '--swatch': theme.swatch,
+                  '--swatch-ring': theme.swatchRing,
+                },
+              }),
+              h('span', { className: 'wm-theme-label' }, translate(theme.nameKey)),
+              h('span', { className: 'wm-theme-num', 'aria-hidden': true }, theme.number),
+            ),
+          ),
+        ),
+        h(
+          'div',
+          { className: 'wm-theme-note' },
+          h(
+            'div',
+            { className: 'wm-theme-note-head' },
+            h('strong', null, translate('settings.currentTheme', { name: currentName })),
+            h('span', null, translate('settings.renderNotes')),
+          ),
+          h('p', null, translate(current.noteKey)),
+        ),
       )
     }
 
@@ -4458,7 +4944,12 @@ window.__ModuleLoader__.load({
         : saveState.status === 'saved'
           ? 'ok'
           : 'muted'
-      const wheelSize = Math.round(Math.max(320, Math.min(500, Math.round(stageWidth - 8) || 420)) / 2) * 2
+      const currentTheme = normalizeTheme(config.skin)
+      const currentThemeMeta = THEME_BY_ID.get(currentTheme) || THEME_META[0]
+      // ResizeObserver reports the stage's content box, so the wheel may use
+      // nearly all of it. Leave an 8 px breathing gap for the outer stroke.
+      const fittedWheel = stageWidth > 0 ? Math.max(240, Math.min(520, Math.floor(stageWidth - 8))) : 420
+      const wheelSize = Math.round(fittedWheel / 2) * 2
 
       function openCell(index) {
         setActive(index)
@@ -4530,6 +5021,7 @@ window.__ModuleLoader__.load({
                     'div',
                     { className: 'wm-help-bubble', role: 'dialog', 'aria-label': translate('settings.help') },
                     h('p', null, translate('settings.configSubtitle')),
+                    h('p', null, translate('settings.appearanceHint')),
                     h('p', null, translate('settings.doubleClickHint')),
                     h('p', null, translate('settings.dragSwapHint')),
                   )
@@ -4544,6 +5036,10 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'wm-config-bar' },
+          h(AppearanceControl, {
+            value: currentTheme,
+            onChange: theme => updateConfig(current => ({ ...current, skin: theme })),
+          }),
           h(
             'div',
             { className: 'wm-config-actions' },
@@ -4565,17 +5061,30 @@ window.__ModuleLoader__.load({
         ),
         h(
           'div',
-          { className: 'wm-stage', ref: stageRef },
+          {
+            className: 'wm-stage',
+            'data-wm-theme': currentTheme,
+            ref: stageRef,
+          },
+          h(ThemeAmbient, { key: currentTheme, theme: currentTheme }),
           h(WheelSurface, {
             size: wheelSize,
             deadZone: config.trigger.deadZone,
             cells: config.cells,
             selected: active,
+            theme: currentTheme,
             interactive: true,
             onSelect: setActive,
             onOpenCell: openCell,
             onSwap: swapCells,
           }),
+          h(
+            'div',
+            { className: 'wm-stage-stamp', 'aria-hidden': true },
+            h('span', { className: 'wm-stage-stamp-dot' }),
+            h('span', { className: 'wm-stage-stamp-name' }, translate(currentThemeMeta.nameKey)),
+            h('span', { className: 'wm-stage-stamp-num' }, currentThemeMeta.number + ' / 04'),
+          ),
         ),
         dialogIndex !== null
           ? h(CellConfigDialog, {
@@ -4608,20 +5117,18 @@ window.__ModuleLoader__.load({
         --wm-ink: var(--dsw-alias-label-primary);
         --wm-muted: var(--dsw-alias-label-secondary);
         --wm-page: var(--dsw-alias-bg-base);
-        --wm-surface: var(--dsw-alias-bg-layer-1);
         --wm-raised: var(--dsw-alias-bg-layer-2);
         --wm-panel: var(--dsw-alias-bg-layer-2);
         --wm-mask: rgb(0 0 0 / .52);
-        --wm-accent: var(--dsw-alias-brand-primary);
-        --wm-card: var(--dsw-alias-bg-layer-1);
+        /* Selection and focus feedback stays blue in both themes; DSH's brand
+           token is near-black in the light palette. */
+        --wm-accent: #3b82f6;
         /* UI Moments derives its whole neutral scale from the ink colour, which
            keeps light and dark on the same 9 / 14 / 20 percent hairlines. */
         --wm-line: color-mix(in srgb, var(--wm-ink) 9%, transparent);
-        --wm-hair: color-mix(in srgb, var(--wm-ink) 14%, transparent);
         --wm-rail: color-mix(in srgb, var(--wm-ink) 20%, transparent);
         --wm-soft: color-mix(in srgb, var(--wm-ink) 7%, transparent);
         --wm-soft-2: color-mix(in srgb, var(--wm-ink) 12%, transparent);
-        --wm-soft-3: color-mix(in srgb, var(--wm-ink) 22%, transparent);
         --wm-well: color-mix(in srgb, var(--wm-ink) 4%, transparent);
         --wm-mono: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace;
         --wm-ease: cubic-bezier(.16, 1, .3, 1);
@@ -4629,6 +5136,89 @@ window.__ModuleLoader__.load({
         --wm-fast: .18s;
         --wm-shadow: 0 1px 2px rgb(0 0 0 / .4), 0 10px 28px rgb(0 0 0 / .3);
         --wm-shadow-lg: 0 1px 2px rgb(0 0 0 / .35), 0 28px 64px rgb(0 0 0 / .45);
+      }
+      /* ---------------------------------------------------------------- */
+      /* Four wheel themes: the reference design's material tokens         */
+      /* ---------------------------------------------------------------- */
+      [data-wm-theme="dark"] {
+        --wm-theme-page: #101114;
+        --wm-theme-text: #f3f3f5;
+        --wm-theme-muted: #92949e;
+        --wm-theme-hub-hi: #303238;
+        --wm-theme-hub-muted: #a6a9b3;
+        --wm-theme-accent: #d4d5da;
+        --wm-theme-accent-rgb: 212,213,218;
+        --wm-theme-slice-hi: #42444a;
+        --wm-theme-wheel: #24262b;
+        --wm-theme-slice: #303238;
+        --wm-theme-slice2: #292b30;
+        --wm-theme-stroke: rgba(255,255,255,.14);
+        --wm-theme-label: #f3f3f5;
+        --wm-theme-center: #1d1f24;
+        --wm-theme-backdrop: radial-gradient(ellipse at 50% 45%, color-mix(in srgb, var(--wm-theme-accent) 9%, transparent), transparent 42%), var(--wm-theme-page);
+        --wm-theme-shadow: 0 28px 90px rgba(0,0,0,.38);
+        --wm-theme-orbit-glow: none;
+      }
+      [data-wm-theme="light"] {
+        --wm-theme-page: #f0f1f2;
+        --wm-theme-text: #24272c;
+        --wm-theme-muted: #59616a;
+        --wm-theme-hub-hi: #fafafa;
+        --wm-theme-hub-muted: #59616a;
+        --wm-theme-accent: #505964;
+        --wm-theme-accent-rgb: 80,89,100;
+        --wm-theme-slice-hi: #fafafa;
+        --wm-theme-wheel: #e2e5e8;
+        --wm-theme-slice: #d3d7dc;
+        --wm-theme-slice2: #e8eaed;
+        --wm-theme-stroke: rgba(42,48,57,.23);
+        --wm-theme-label: #252a30;
+        --wm-theme-center: #f0f1f2;
+        --wm-theme-backdrop: radial-gradient(ellipse at 50% 45%, color-mix(in srgb, var(--wm-theme-accent) 9%, transparent), transparent 42%), var(--wm-theme-page);
+        --wm-theme-shadow: 0 24px 68px rgba(36,43,53,.16);
+        --wm-theme-orbit-glow: none;
+      }
+      [data-wm-theme="glass"] {
+        --wm-theme-page: #071522;
+        --wm-theme-text: #f0fbff;
+        --wm-theme-muted: #9bb9c8;
+        --wm-theme-hub-hi: #15465b;
+        --wm-theme-hub-muted: #b8d9e7;
+        --wm-theme-accent: #82edff;
+        --wm-theme-accent-rgb: 130,237,255;
+        --wm-theme-slice-hi: rgba(225,250,255,.5);
+        --wm-theme-wheel: rgba(101,188,215,.11);
+        --wm-theme-slice: rgba(131,220,245,.22);
+        --wm-theme-slice2: rgba(70,149,181,.15);
+        --wm-theme-stroke: rgba(202,246,255,.48);
+        --wm-theme-label: #f3fcff;
+        --wm-theme-center: rgba(7,30,47,.88);
+        --wm-theme-backdrop: radial-gradient(ellipse at 52% 46%, rgba(75,197,233,.22), transparent 34%), radial-gradient(ellipse at 80% 15%, rgba(110,132,255,.13), transparent 35%), var(--wm-theme-page);
+        --wm-theme-shadow: 0 34px 110px rgba(0,14,32,.64), 0 20px 40px rgba(57,186,220,.16), 0 0 38px rgba(93,170,255,.12);
+        --wm-theme-orbit-glow: 0 0 36px rgba(92,213,255,.12), inset 0 0 35px rgba(92,213,255,.08);
+        --wm-theme-hover-filter: brightness(1.48) drop-shadow(0 0 22px rgba(130,237,255,.62));
+        --wm-theme-glass-tint: rgba(101,188,215,.11);
+        --wm-theme-glass-filter: blur(14px) saturate(1.7);
+      }
+      [data-wm-theme="pink"] {
+        --wm-theme-page: #1b0713;
+        --wm-theme-text: #fff3f9;
+        --wm-theme-muted: #c29bb0;
+        --wm-theme-hub-hi: #4a1b35;
+        --wm-theme-hub-muted: #c29bb0;
+        --wm-theme-accent: #ff72bd;
+        --wm-theme-accent-rgb: 255,114,189;
+        --wm-theme-slice-hi: #833259;
+        --wm-theme-wheel: #2a1022;
+        --wm-theme-slice: #52233f;
+        --wm-theme-slice2: #39192f;
+        --wm-theme-stroke: rgba(255,185,220,.42);
+        --wm-theme-label: #fff3f9;
+        --wm-theme-center: #200d19;
+        --wm-theme-backdrop: var(--wm-theme-page);
+        --wm-theme-shadow: 0 25px 105px rgba(255,61,157,.2), 0 22px 50px rgba(217,77,255,.19);
+        --wm-theme-orbit-glow: 0 0 48px rgba(185,87,255,.12);
+        --wm-theme-hover-filter: brightness(1.65) drop-shadow(0 0 15px rgba(255,101,220,.55));
       }
       .wm-settings, .wm-dialog, .wm-wheel-surface, .wm-toast, .wm-help-bubble {
         font-family: inherit;
@@ -4641,51 +5231,97 @@ window.__ModuleLoader__.load({
       /* ---------------------------------------------------------------- */
       html.${OPEN_CLASS}, html.${OPEN_CLASS} * { cursor: crosshair !important; user-select: none !important; }
       .wm-wheel-layer { position: fixed; inset: 0; pointer-events: none; z-index: 2147483000; }
-      /* The dimmed scrim owns the pointer while the wheel is open: clicks,
-         hovers and drags must not reach the page the wheel is drawn over. */
-      .wm-scrim { position: fixed; inset: 0; pointer-events: auto; background: var(--wm-mask); animation: wm-fade-in 160ms var(--wm-ease); }
-      .wm-wheel-position { position: fixed; pointer-events: none; animation: wm-wheel-in 180ms var(--wm-ease); }
-      .wm-wheel-surface { position: relative; pointer-events: none; user-select: none; }
+      /* The transparent scrim owns the pointer while the wheel is open, so the
+         page underneath stays visible but never receives clicks, hovers, or
+         drags meant for the wheel. No backdrop colour or Canvas layer is
+         painted here: theming applies to the wheel itself only. */
+      .wm-scrim { position: fixed; inset: 0; z-index: 0; pointer-events: auto; background: transparent; }
+      .wm-ambient-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; animation: wm-ambient-in 420ms ease both; }
+      .wm-wheel-position { position: fixed; z-index: 2; pointer-events: none; }
+      /* Opening motion stays on the foreground SVG and hub; the glass sheet
+         keeps one static backdrop-filter pass from the first painted frame. */
+      .wm-wheel-position .wm-main,
+      .wm-wheel-position .wm-center { animation: wm-wheel-in 180ms var(--wm-ease); }
+      .wm-wheel-surface { position: relative; box-sizing: border-box; pointer-events: none; user-select: none; }
+      .wm-wheel-surface::before { content: ''; position: absolute; inset: 7px; z-index: 0; border-radius: 50%; pointer-events: none; box-shadow: var(--wm-theme-shadow); }
       .wm-wheel-surface svg { display: block; overflow: visible; shape-rendering: geometricPrecision; }
-      .wm-separators, .wm-cell-group { pointer-events: none; }
-      .wm-disc { fill: color-mix(in srgb, var(--wm-ink) 7%, var(--wm-surface)); }
-      .wm-separator { fill: none; stroke: var(--wm-hair); stroke-width: 1; stroke-linecap: butt; }
-      .wm-split { fill: none; stroke: var(--wm-hair); stroke-width: 1; }
-      .wm-rim { fill: none; stroke: var(--wm-rail); stroke-width: 1; }
-      .wm-hub-fill { fill: color-mix(in srgb, var(--wm-ink) 3%, var(--wm-surface)); }
-      .wm-hub-ring { fill: none; stroke: var(--wm-rail); stroke-width: 1; transition: stroke var(--wm-fast) var(--wm-ease); }
-      .wm-hub-ring.is-active { stroke: var(--wm-accent); }
-      .wm-sector { pointer-events: none; }
-      .wm-sector-shape { fill: transparent; stroke: none; transition: fill 120ms var(--wm-ease), stroke 120ms var(--wm-ease); }
+      .wm-wheel-surface > svg.wm-main { position: relative; z-index: 2; }
+      .wm-cell-group { pointer-events: none; }
+      .wm-stop-hi { stop-color: var(--wm-theme-slice-hi); }
+      .wm-stop-hub-hi { stop-color: var(--wm-theme-hub-hi); }
+      .wm-stop-slice { stop-color: var(--wm-theme-slice); }
+      .wm-stop-slice2 { stop-color: var(--wm-theme-slice2); }
+      .wm-stop-center { stop-color: var(--wm-theme-center); }
+      .wm-disc { fill: var(--wm-theme-wheel); }
+      .wm-sector { pointer-events: none; transition: filter .2s cubic-bezier(.2,.8,.2,1), opacity .18s ease; }
+      .wm-sector-shape { stroke: var(--wm-theme-stroke); stroke-width: 1.05px; stroke-linejoin: round; transition: stroke .2s ease, stroke-width .2s ease; }
+      .wm-skin-glass .wm-sector-shape { fill-opacity: .54; }
       .wm-sector-hit { fill: transparent; stroke: none; }
       .wm-sector.is-interactive .wm-sector-hit { pointer-events: all; cursor: pointer; }
-      .wm-sector.is-empty .wm-sector-shape { fill: color-mix(in srgb, var(--wm-ink) 2%, transparent); }
-      .wm-sector.is-selected .wm-sector-shape { fill: var(--wm-soft-3); stroke: var(--wm-accent); stroke-width: 1; }
-      .wm-sector.is-interactive:not(.is-selected):hover .wm-sector-shape { fill: color-mix(in srgb, var(--wm-ink) 10%, transparent); }
+      .wm-sector.is-empty:not(.is-selected) .wm-sector-shape { opacity: .76; }
+      .wm-sector.is-selected { filter: var(--wm-theme-hover-filter, brightness(1.32) drop-shadow(0 0 13px rgba(var(--wm-theme-accent-rgb), .34))); }
+      .wm-sector.is-interactive:not(.is-selected):hover { filter: var(--wm-theme-hover-filter, brightness(1.32) drop-shadow(0 0 13px rgba(var(--wm-theme-accent-rgb), .34))); }
+      .wm-sector.is-selected .wm-sector-shape,
+      .wm-sector.is-interactive:not(.is-selected):hover .wm-sector-shape,
+      .wm-sector.is-interactive:focus-visible .wm-sector-shape { stroke: var(--wm-theme-accent); stroke-width: 2.25px; }
       .wm-sector.is-interactive:focus { outline: none; }
-      .wm-sector.is-interactive:focus-visible .wm-sector-shape { stroke: var(--wm-accent); stroke-width: 2; }
+      .wm-sector.is-interactive:focus-visible { filter: var(--wm-theme-hover-filter, brightness(1.32) drop-shadow(0 0 13px rgba(var(--wm-theme-accent-rgb), .34))); }
       .wm-sector.is-interactive.is-draggable .wm-sector-hit { cursor: grab; }
-      .wm-sector.is-drag-source .wm-sector-shape { opacity: .3; stroke: var(--wm-rail); stroke-dasharray: 4 3; }
+      .wm-sector.is-drag-source { opacity: .32; }
+      .wm-sector.is-drag-source .wm-sector-shape { stroke-dasharray: 4 3; }
       .wm-sector.is-drag-source .wm-cell-text { opacity: .45; }
-      .wm-sector.is-drop-target .wm-sector-shape { fill: var(--wm-soft-2); stroke: var(--wm-accent); stroke-width: 2; }
-      .wm-sector.is-drop-target .wm-cell-text { fill: var(--wm-ink); font-weight: 650; }
+      .wm-sector.is-drop-target { filter: var(--wm-theme-hover-filter, brightness(1.32) drop-shadow(0 0 13px rgba(var(--wm-theme-accent-rgb), .34))); }
+      .wm-sector.is-drop-target .wm-sector-shape { stroke: var(--wm-theme-accent); stroke-width: 2.4px; }
+      .wm-sector.is-drop-target .wm-cell-text { opacity: 1; font-weight: 650; }
       .wm-wheel-surface.is-dragging { cursor: grabbing; }
       html.wm-dragging, html.wm-dragging * { cursor: grabbing !important; user-select: none !important; }
       .wm-drag-chip { position: absolute; z-index: 5; display: inline-flex; align-items: center; gap: 7px; max-width: min(280px, 72vw); padding: 7px 12px; border: 1px solid var(--wm-rail); border-radius: 999px; background: var(--wm-panel); color: var(--wm-ink); box-shadow: var(--wm-shadow); font-size: 12px; line-height: 1.35; pointer-events: none; white-space: nowrap; transform: translate(-50%, -50%); }
       .wm-drag-chip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 650; }
       .wm-drag-chip-hint { flex: none; color: var(--wm-muted); font-size: 11px; font-weight: 500; }
-      .wm-cell-text { fill: var(--wm-muted); text-anchor: middle; font-family: inherit; font-weight: 550; letter-spacing: 0; }
-      .wm-cell-text.is-selected { fill: var(--wm-ink); font-weight: 650; }
-      .wm-sector.is-empty:not(.is-selected) .wm-cell-text { opacity: .5; }
+      .wm-cell-text { fill: var(--wm-theme-label); opacity: .93; text-anchor: middle; font-family: inherit; font-weight: 550; letter-spacing: .01em; pointer-events: none; }
+      .wm-cell-text.is-inner { font-weight: 600; }
+      .wm-cell-text.is-selected { opacity: 1; font-weight: 650; }
+      .wm-sector.is-empty:not(.is-selected) .wm-cell-text { opacity: .75; }
+      .wm-pointer-glaze { mix-blend-mode: screen; pointer-events: none; }
+      .wm-hub-fill { stroke: var(--wm-theme-stroke); stroke-width: 1.5px; filter: drop-shadow(0 4px 15px rgba(0,0,0,.18)); }
+      .wm-skin-glass .wm-glass-sheet { position: absolute; z-index: 1; border-radius: 50%; pointer-events: none; background: var(--wm-theme-glass-tint); -webkit-backdrop-filter: var(--wm-theme-glass-filter); backdrop-filter: var(--wm-theme-glass-filter); }
+      @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+        .wm-skin-glass .wm-glass-sheet { background: rgba(15,42,59,.72); }
+      }
+      /* DSH's ui-theme applies corner-shape: superellipse(1.5) to every element
+         and pseudo-element. Full circles and pills must opt back into circular
+         corners, or the wheel's glass sheet and hub become squircles with extra
+         corners outside the circular sectors. */
+      .wm-drag-chip,
+      .wm-skin-glass .wm-glass-sheet,
+      .wm-toast,
+      .wm-toast-dot,
+      .wm-status,
+      .wm-status-dot,
+      .wm-tag,
+      .wm-btn,
+      .wm-switch,
+      .wm-switch-track,
+      .wm-switch-thumb,
+      .wm-help-button,
+      .wm-dialog-close,
+      .wm-type-card,
+      .wm-theme-swatch,
+      .wm-stage-stamp-dot,
+      .wm-stage::before,
+      .wm-stage::after,
+      .wm-wheel-surface::before {
+        corner-shape: round;
+      }
 
       /* ---------------------------------------------------------------- */
       /* Wheel hub                                                         */
       /* ---------------------------------------------------------------- */
-      .wm-center { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 8px; box-sizing: border-box; overflow: hidden; text-align: center; pointer-events: none; }
-      .wm-center-kind { color: var(--wm-muted); font-size: 9px; line-height: 1.2; font-weight: 500; letter-spacing: .12em; text-transform: uppercase; }
-      .wm-center-title { color: var(--wm-ink); font-size: 12px; line-height: 1.3; font-weight: 650; max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; word-break: break-word; overflow-wrap: anywhere; }
-      .wm-center-sub { color: var(--wm-muted); font-size: 10px; line-height: 1.3; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .wm-center-hint { color: var(--wm-muted); font-size: 10px; line-height: 1.4; font-weight: 550; max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+      .wm-center { position: absolute; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 8px; box-sizing: border-box; overflow: hidden; text-align: center; pointer-events: none; }
+      .wm-center-kind { color: var(--wm-theme-accent); font-size: 9px; line-height: 1.2; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
+      .wm-center-title { color: var(--wm-theme-label); font-size: 12px; line-height: 1.3; font-weight: 650; max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; word-break: break-word; overflow-wrap: anywhere; }
+      .wm-center-sub { color: var(--wm-theme-hub-muted); font-size: 10px; line-height: 1.3; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .wm-center-hint { color: var(--wm-theme-hub-muted); font-size: 10px; line-height: 1.4; font-weight: 550; max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 
       /* ---------------------------------------------------------------- */
       /* Toast                                                             */
@@ -4788,10 +5424,37 @@ window.__ModuleLoader__.load({
       .wm-select-option.is-selected.is-active { background: var(--wm-soft-2); }
       .wm-select-option:focus-visible { outline: 2px solid var(--wm-accent); outline-offset: -2px; }
       .wm-number-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-      .wm-config-page { gap: 12px; padding-bottom: 24px; }
-      .wm-config-bar { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex-wrap: wrap; }
-      .wm-config-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-      .wm-stage { width: 100%; display: flex; justify-content: center; align-items: center; padding: 12px; box-sizing: border-box; border: 1px solid var(--wm-line); border-radius: 22px; background: color-mix(in srgb, var(--wm-ink) 2%, var(--wm-card)); }
+      .wm-config-page { gap: 14px; padding-bottom: 24px; }
+      .wm-config-bar { display: grid; grid-template-columns: minmax(0, 420px) auto; align-items: start; gap: 16px 24px; }
+      .wm-config-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; padding-top: 2px; }
+      .wm-appearance { display: flex; flex-direction: column; gap: 9px; width: 100%; max-width: 420px; }
+      .wm-theme-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+      .wm-appearance-label { color: var(--wm-ink); font-size: 12px; font-weight: 650; letter-spacing: .01em; }
+      .wm-theme-count { color: var(--wm-muted); font-size: 10px; letter-spacing: .08em; }
+      .wm-theme-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .wm-theme-card { --swatch: #777; --swatch-ring: rgba(127,127,127,.2); appearance: none; display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 11px; border: 1px solid var(--wm-line); border-radius: 10px; background: transparent; color: var(--wm-ink); font: inherit; text-align: left; cursor: pointer; transition: border-color .2s ease, background .2s ease, transform .2s ease, box-shadow .2s ease; }
+      .wm-theme-card:hover { transform: translateY(-1px); border-color: var(--wm-rail); background: var(--wm-soft); }
+      .wm-theme-card.is-active { border-color: var(--wm-ink); background: var(--wm-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wm-ink) 42%, transparent); }
+      .wm-theme-swatch { width: 15px; height: 15px; flex: none; border-radius: 50%; background: var(--swatch); box-shadow: 0 0 0 3px var(--swatch-ring); }
+      .wm-theme-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 600; line-height: 1.4; }
+      .wm-theme-num { margin-left: auto; color: var(--wm-muted); font-size: 9px; font-variant-numeric: tabular-nums; }
+      .wm-theme-card:focus-visible { outline: 2px solid var(--wm-accent); outline-offset: 2px; }
+      .wm-theme-note { padding-top: 9px; border-top: 1px solid var(--wm-line); }
+      .wm-theme-note-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+      .wm-theme-note-head strong { color: var(--wm-ink); font-size: 10px; line-height: 1.5; font-weight: 650; }
+      .wm-theme-note-head span { flex: none; color: var(--wm-muted); font-size: 8px; letter-spacing: .14em; }
+      .wm-theme-note p { margin: 5px 0 0; color: var(--wm-muted); font-size: 10px; line-height: 1.7; }
+      .wm-stage { position: relative; isolation: isolate; overflow: hidden; width: 100%; min-height: 600px; box-sizing: border-box; padding: 28px 24px 34px; display: grid; place-items: center; border-radius: 24px; color: var(--wm-theme-text); background: var(--wm-theme-backdrop); transition: background-color .35s ease, color .35s ease; }
+      /* The reference's faint orbit lines sit behind the wheel and let the
+         glass material reveal them through its translucent facets. */
+      .wm-stage::before { content: ''; position: absolute; z-index: 1; left: 8%; right: 8%; top: 8%; bottom: 8%; border: 1px solid var(--wm-theme-stroke); border-radius: 50%; transform: scaleY(.34); opacity: .3; box-shadow: var(--wm-theme-orbit-glow, none); pointer-events: none; }
+      .wm-stage::after { content: ''; position: absolute; z-index: 1; left: 50%; top: 50%; width: min(82%, 680px); aspect-ratio: 1; transform: translate(-50%, -50%); border: 1px solid var(--wm-theme-stroke); border-radius: 50%; opacity: .14; pointer-events: none; }
+      .wm-stage > .wm-ambient-canvas { z-index: 0; }
+      .wm-stage .wm-wheel-surface { z-index: 2; }
+      .wm-stage-stamp { position: absolute; left: 24px; bottom: 20px; z-index: 3; display: flex; align-items: center; gap: 8px; color: var(--wm-theme-muted); font-size: 9px; line-height: 1.4; letter-spacing: .14em; text-transform: uppercase; pointer-events: none; }
+      .wm-stage-stamp-dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--wm-theme-accent); box-shadow: 0 0 12px rgba(var(--wm-theme-accent-rgb), .6); }
+      .wm-stage-stamp-name { color: var(--wm-theme-label); font-weight: 600; letter-spacing: .08em; }
+      .wm-stage-stamp-num { margin-left: 4px; font-variant-numeric: tabular-nums; }
 
       .wm-help { position: relative; display: flex; }
       .wm-help-button { appearance: none; width: 24px; height: 24px; border: 1px solid var(--wm-line); border-radius: 999px; background: transparent; color: var(--wm-muted); font: inherit; font-size: 12px; font-weight: 600; line-height: 1; cursor: pointer; transition: color var(--wm-fast) var(--wm-ease), border-color var(--wm-fast) var(--wm-ease); }
@@ -4841,9 +5504,14 @@ window.__ModuleLoader__.load({
       @keyframes wm-dialog-in { from { opacity: 0; translate: 0 12px; } }
       @keyframes wm-wheel-in { from { opacity: 0; translate: 0 6px; } }
       @keyframes wm-fade-in { from { opacity: 0; } }
+      @keyframes wm-ambient-in { from { opacity: 0; } }
       @keyframes wm-toast-in { from { opacity: 0; translate: 0 6px; } }
       @keyframes wm-record-pulse { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--wm-accent) 16%, transparent); } }
 
+      @media (max-width: 760px) {
+        .wm-config-bar { grid-template-columns: minmax(0, 1fr); }
+        .wm-config-actions { justify-content: flex-start; }
+      }
       @media (max-width: 640px) {
         .wm-header { flex-direction: column; }
         .wm-number-grid { grid-template-columns: minmax(0, 1fr); }
@@ -4851,9 +5519,13 @@ window.__ModuleLoader__.load({
         .wm-dialog-layer { padding: 12px; }
         .wm-name-row, .wm-mode-row { flex-direction: column; align-items: stretch; }
         .wm-select-menu { width: 100%; }
+        .wm-stage { min-height: 460px; padding: 22px 12px 30px; border-radius: 18px; }
+        .wm-stage-stamp { left: 16px; bottom: 14px; font-size: 8px; letter-spacing: .1em; }
       }
       @media (prefers-reduced-motion: reduce) {
-        .wm-scrim, .wm-wheel-position, .wm-toast, .wm-dialog, .wm-dialog-scrim, .wm-help-bubble, .wm-record-box.is-recording, .wm-select-popup { animation: none !important; }
+        .wm-scrim, .wm-ambient-canvas, .wm-wheel-position .wm-main, .wm-wheel-position .wm-center, .wm-toast, .wm-dialog, .wm-dialog-scrim, .wm-help-bubble, .wm-record-box.is-recording, .wm-select-popup { animation: none !important; }
+        .wm-sector,
+        .wm-theme-card,
         .wm-sector-shape,
         .wm-btn,
         .wm-input,
