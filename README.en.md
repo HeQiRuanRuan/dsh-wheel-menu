@@ -30,10 +30,10 @@ wheel; release over a cell to run that cell's action.
   - **Light Classic** — warm-white diffused surfaces, a soft ambient shadow, and
     dark labels.
   - **Glacier Glass** — translucent blue-cyan facets, backdrop blur scoped to the
-    wheel disc, a radial hub, and — in the Settings preview — a Canvas ambient
-    layer with moving light, curves, and motes. A local glint follows the pointer.
-  - **Hot Pink** — rose gradient facets and a neon hover glow, with Canvas ribbons
-    and particles in the Settings preview.
+    wheel disc, a radial hub, and — in the Settings preview — ambient light,
+    moving curves, and motes. A local glint follows the pointer.
+  - **Hot Pink** — rose gradient facets and a neon hover glow, with flowing
+    ribbons and particles in the Settings preview.
   Switch them from the 2×2 theme cards under **Settings → Wheel menu → Appearance**;
   the choice saves automatically. New layouts and legacy `default` layouts start
   with Dark Classic. Glass and Pink hold a static frame under
@@ -213,15 +213,17 @@ while the selected (or hovered) wedge brightens, takes the theme's accent outlin
 and gets the matching glow. The hub uses its own radial gradient, and the pointer
 glaze moves by updating the coordinates of an SVG `radialGradient`.
 
-The Settings preview's `canvas` ambient layer is **never mounted in the live wheel**.
-All four themes paint a soft pointer-following glow there; Glacier Glass adds
-screen-blended Bézier curves and suspended motes, while Hot Pink adds seven soft wide
-ribbons and particles. The loop is capped at about 30 fps and stops or restarts when
-`prefers-reduced-motion` changes. The live overlay creates no canvas and paints no
-full-screen backdrop or theme page colour: its transparent `.wm-scrim` only catches
-pointer input, leaving the interface outside the wheel visible. Glass backdrop blur
-is scoped to the wheel disc itself. Everything uses native SVG, CSS, and Canvas —
-no runtime dependency was added.
+The Settings preview's ambient layer is **never mounted in the live wheel**. All four
+themes paint a soft pointer-following glow; Glacier Glass adds flowing curves and
+suspended motes, while Hot Pink adds seven soft wide ribbons and particles. To keep
+per-frame cost low, the expensive blurred curves, motes, and glows are rasterised once
+into static layers and slowly translated by the browser compositor; a small,
+low-resolution canvas only updates the soft glow (about every 110ms). Animation stops
+or restarts when `prefers-reduced-motion` changes. The live overlay mounts no ambient
+layer and paints no full-screen backdrop or theme page colour: its transparent
+`.wm-scrim` only catches pointer input, leaving the interface outside the wheel
+visible. Glass backdrop blur is scoped to the wheel disc itself. Everything uses
+native SVG, CSS, and Canvas — no runtime dependency was added.
 
 ## Bundle layout
 
@@ -252,6 +254,24 @@ no runtime dependency was added.
   report it as unavailable.
 - If Host storage is unavailable, the page falls back to a browser copy of the
   layout and says so.
+
+## Performance and size (1.7.0)
+
+1.7.0 pre-builds the wheel and only detaches/re-attaches it on open. Moving between
+settings cells updates just the old and new cells. In the Settings preview, the
+expensive blurred ribbons, motes, and glows are rasterised once and moved by the
+browser compositor. Three runs on the same computer, Edge browser, and layout took the
+median values below (1.6.0 → 1.7.0):
+
+- Drag to wheel visible: 1.1 ms → 0.2 ms.
+- Move to another cell: 1.5 ms → 0.2 ms.
+- Settings animation main-thread time over 4 s: 123 ms → 39 ms.
+- Published executable scripts: about 296 KB → 144.5 KB (a 51.19% reduction).
+
+Overall interaction is not 100× faster; the figures above are the measured values.
+See the [before/after evidence sheet](assets/optimization-report.png). The existing
+36-step browser regression, 130 additional interaction checks, Host routes, and real
+window tests all passed.
 
 ## Limitations
 
