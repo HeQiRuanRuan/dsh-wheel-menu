@@ -16,8 +16,8 @@
         "zh": "轮盘菜单"
       },
       "description": {
-        "en": "Windows-only two-ring radial menu for the DSH Web GUI with 24 configurable cells: a Quick command dropdown (DSH commands, @plugin mentions, or custom commands), plugin pages registered in the left sidebar, a Quick switch dropdown (permission presets or agent modes), window actions, DSH or custom shortcuts, and empty cells. Four appearance themes are included: Dark Classic, Light Classic, Glacier Glass, and Hot Pink; Canvas ambient scenes are confined to the Settings preview. Permission switches take effect immediately and bypass DSH's own risk confirmation.",
-        "zh": "Windows 版 DSH Web 界面专用的双圈轮盘菜单，24 个可配置格子：便捷命令下拉菜单（DSH 命令、@插件 引用或自定义命令）、左侧栏注册的插件页面、便捷切换下拉菜单（权限预设或模式）、窗口动作、DSH 或自定义快捷键，以及空白格。内置四套外观主题：深色经典、浅色经典、冰川玻璃与猛男粉；Canvas 环境效果仅用于设置页预览。权限切换会立即生效，不经过 DSH 自带的风险确认。"
+        "en": "Windows-only two-ring radial menu for the DSH Web GUI with 24 configurable cells: a Quick command dropdown (DSH commands, @plugin mentions, or custom commands), plugin pages registered in the left sidebar, a Quick switch dropdown (permission presets or agent modes), window actions, DSH or custom shortcuts, and empty cells. Four appearance themes are included: Dark Classic, Light Classic, Glacier Glass, and Hot Pink; ambient preview scenes are confined to the Settings preview. Permission switches take effect immediately and bypass DSH's own risk confirmation.",
+        "zh": "Windows 版 DSH Web 界面专用的双圈轮盘菜单，24 个可配置格子：便捷命令下拉菜单（DSH 命令、@插件 引用或自定义命令）、左侧栏注册的插件页面、便捷切换下拉菜单（权限预设或模式）、窗口动作、DSH 或自定义快捷键，以及空白格。内置四套外观主题：深色经典、浅色经典、冰川玻璃与猛男粉；环境预览仅用于设置页。权限切换会立即生效，不经过 DSH 自带的风险确认。"
       },
       "icon": "icon.svg",
       "author": "HeQiRuanRuan",
@@ -38,12 +38,12 @@
       },
       "versions": [
         {
-          "version": "1.6.0",
-          "publishTimestamp": 1797682453,
+          "version": "1.7.0",
+          "publishTimestamp": 1798033214,
           "source": {
             "type": "git",
             "url": "https://github.com/HeQiRuanRuan/dsh-wheel-menu",
-            "commit": "a51bd24e36272a8c70c6b47f30178ddad9080e9b"
+            "commit": "a48c638adcba1dae55d59f0cf51d2e7348dc5cec"
           }
         }
       ]
