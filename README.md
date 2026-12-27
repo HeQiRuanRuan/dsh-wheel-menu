@@ -83,7 +83,7 @@
   `https://raw.githubusercontent.com/HeQiRuanRuan/dsh-wheel-menu/main/index.json`
   配置为插件索引，即可在 **发现** 页中浏览并安装本插件。
 
-插件当前运行在 Windows 上的 DSH Web 界面中，已在 Windows 版 DSH 0.3.0-rc.4 上验证。
+插件当前运行在 Windows 上的 DSH Web 界面中，已在 Windows 版 DSH 0.4.0-rc.1 上验证。
 
 ## 使用
 
@@ -224,7 +224,7 @@ DSH 在当前窗口注册的快捷键及其当前按键，可以按名称或按�
   轮盘会按 DSH 的规则提示，不会绕过这一限制。它也不会修改新对话的默认模式（如需修改请在
   DSH 设置中操作）。
 - **插件引用只列出已安装插件**：当前 profile 中没有安装的插件会被提示不可用；插件引用、
-  权限切换和模式切换依赖这里适配的 DSH 0.3.0-rc.4 客户端 API。
+  权限切换和模式切换依赖这里适配的 DSH 0.4.0-rc.1 客户端 API。
 
 ## 许可证
 

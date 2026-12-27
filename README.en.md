@@ -115,7 +115,7 @@ The package is a DSH bundle: `dsh.bundle.patch` mounts the `wheel-menu` row and
   as a plugin index to browse and install the bundle from **Discover**.
 
 The plugin currently runs in the DSH Web GUI on Windows and has been verified with
-DSH 0.3.0-rc.4.
+DSH 0.4.0-rc.1.
 
 ## Use
 
@@ -303,7 +303,7 @@ window tests all passed.
   (use DSH's Settings for that).
 - **Plugin mentions list installed bundles.** A package that is not installed in
   the current profile is reported as unavailable; plugin references, permissions,
-  and modes require the DSH 0.3.0-rc.4 client APIs used here.
+  and modes require the DSH 0.4.0-rc.1 client APIs used here.
 
 ## License
 
