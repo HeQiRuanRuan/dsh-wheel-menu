@@ -38,12 +38,12 @@
       },
       "versions": [
         {
-          "version": "1.7.0",
-          "publishTimestamp": 1798033214,
+          "version": "1.8.0",
+          "publishTimestamp": 1798375596,
           "source": {
             "type": "git",
             "url": "https://github.com/HeQiRuanRuan/dsh-wheel-menu",
-            "commit": "a48c638adcba1dae55d59f0cf51d2e7348dc5cec"
+            "commit": "6ee3597381ec503c81012a7b1dbe9679a62fae27"
           }
         }
       ]
